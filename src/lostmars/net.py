@@ -8,7 +8,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .camera import DEV
-from .match import HEIGHTS, _blur, _piece, flat_photo, highpass, map_hp, match_photo, places, scores, to_px
+from .match import _blur, _piece, _slide, highpass, map_hp, match_photo, places, prepared, to_px
 from .score import auc
 
 SIDE = 64  # pixels of 0.5 m, so 32 m
@@ -29,7 +29,7 @@ def join(parts: list[Pairs]) -> Pairs:
     return Pairs(*(torch.cat([getattr(p, k) for p in parts]) for k in ("x", "y", "flight", "distance")))
 
 
-def _stack(flat: torch.Tensor, mask: torch.Tensor, ground: torch.Tensor) -> torch.Tensor:
+def _stack(texture: torch.Tensor, mask: torch.Tensor, ground: torch.Tensor) -> torch.Tensor:
     """Both pictures at 0.5 m per pixel, each scaled to the same strength of texture."""
     cut = slice(72 - SIDE, 72 + SIDE)
     small = lambda t: F.avg_pool2d(t[cut, cut][None, None], 2)[0, 0]
@@ -41,23 +41,18 @@ def _stack(flat: torch.Tensor, mask: torch.Tensor, ground: torch.Tensor) -> torc
         t = (t - middle) * m
         return t / torch.sqrt((t * t).sum() / m.sum().clamp(min=1) + 1e-3)
 
-    return torch.stack([even(highpass(flat, mask)), even(ground), m])
+    return torch.stack([even(texture), even(ground), m])
 
 
 def patches(flight, i: int, position_en) -> torch.Tensor:
     """Photo i next to the map at a position, after sliding up to 3 m to where they agree best."""
     x, y = (round(v) for v in to_px(flight, position_en))
     half = int(3 / flight.sy)
-    best = None
-    for k in HEIGHTS:
-        s = scores(*flat_photo(flight, i, k), map_hp(flight), (x, y), half)
-        top = float(s.max())
-        if best is None or top > best[0]:
-            row, col = divmod(int(s.argmax()), s.shape[1])
-            best = top, k, x + col - half, y + row - half
-    _, k, x, y = best
-    flat, mask = flat_photo(flight, i, k)
-    return _stack(flat, mask, _piece(map_hp(flight), x - 72, y - 72, x + 72, y + 72))
+    texture, mask = prepared(flight, i)
+    s = _slide(texture, mask, map_hp(flight), (x, y), half)
+    k, row, col = (int(v) for v in np.unravel_index(int(s.argmax()), s.shape))
+    x, y = x + col - half, y + row - half
+    return _stack(texture[k], mask[k], _piece(map_hp(flight), x - 72, y - 72, x + 72, y + 72))
 
 
 def _peaks(s: torch.Tensor, blocked: torch.Tensor, count: int, reach_px: int) -> list[tuple[int, int]]:
@@ -115,7 +110,7 @@ def map_pairs(flight, n: int, seed: int = 0) -> Pairs:
         fake = _blur(fake, rng.uniform(0.4, 1.5)) * rng.uniform(0.6, 1.5) + rng.uniform(-30, 30)
         noise = torch.tensor(rng.normal(size=(144, 144)), dtype=torch.float32, device=DEV)
         fake = fake + _blur(noise, 1.0) * rng.uniform(5, 40)
-        mask = flat_photo(flight, int(rng.choice(real)))[1]
+        mask = prepared(flight, int(rng.choice(real)))[1][1]
         same = j % 2 == 0
         if not same:
             while True:
@@ -123,7 +118,7 @@ def map_pairs(flight, n: int, seed: int = 0) -> Pairs:
                 if np.hypot((c - a) * flight.sx, (d - b) * flight.sy) > WRONG_M + 3:
                     break
             a, b = c, d
-        x.append(_stack(fake * mask, mask, _piece(hp, a - 72, b - 72, a + 72, b + 72)))
+        x.append(_stack(highpass(fake, mask), mask, _piece(hp, a - 72, b - 72, a + 72, b + 72)))
         y.append(float(same))
     y = torch.tensor(y, device=DEV)
     return Pairs(torch.stack(x), y, torch.full((n,), flight.number), torch.where(y.cpu() > 0, 0.0, 99.0))
@@ -199,7 +194,7 @@ def train(pairs: Pairs, held_out: int, seed: int = 0, epochs: int = 20, extra: P
 def judge(net: MatchNet):
     """For the filter: the chance that photo i was taken at a position."""
 
-    def chance(flight, i: int, position_en) -> float:
+    def chance(flight, i: int, position_en, seen=None) -> float:
         return float(predict(net, patches(flight, i, position_en)[None])[0])
 
     return chance

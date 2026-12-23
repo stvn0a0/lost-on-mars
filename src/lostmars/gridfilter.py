@@ -90,6 +90,16 @@ class GridFilter:
 
 
 @dataclass
+class Seen:
+    """What the matcher saw for one photo, for judges that use plain numbers."""
+
+    scores: torch.Tensor
+    east: np.ndarray
+    north: np.ndarray
+    spread: float
+
+
+@dataclass
 class Row:
     photo: int
     e: float
@@ -105,7 +115,7 @@ def run_flight(flight, judge, check, first: int = 0, last: int | None = None, be
                snapshots: dict | None = None) -> list[Row]:
     """Fly through the photos in order, using only what a real helicopter would know.
 
-    judge(flight, photo, (e, n)) gives the chance that the photo was taken at that place.
+    judge(flight, photo, (e, n), seen) gives the chance that the photo was taken at that place.
     snapshots: {photo: None} gets filled with (belief, check) as they were just before that photo.
     """
     belief = belief or GridFilter()
@@ -124,7 +134,7 @@ def run_flight(flight, judge, check, first: int = 0, last: int | None = None, be
             east, north = places(flight, center, s.shape[0])
             middle = s.shape[0] // 2
             belief.vote(s, (east[middle] - log[0], north[middle] - log[1]), vote_weight(weight), flight.sx, flight.sy)
-            p = judge(flight, i, tuple(log + belief.mean()))
+            p = judge(flight, i, tuple(log + belief.mean()), Seen(s, east, north, belief.spread()))
         spread = belief.spread()
         answer = check.update(p, spread, weight)
         here = log + belief.mean()
