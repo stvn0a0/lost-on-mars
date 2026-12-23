@@ -1,0 +1,47 @@
+// The design's pass line: same position within one map pixel, and the same answer, on 99% of photos.
+// node test/parity.mjs           every packed flight, three at a time
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { json, open, packed } from './shared.mjs';
+
+const PIXEL_M = 0.25;
+if (process.argv[2]) {
+  const number = +process.argv[2], { core, meta, photo } = await open(number), want = json(`${number}/expected.json`);
+  const total = { photos: 0, place: 0, answer: 0, worst: 0, ms: 0 }, snapshots = new Map(want.pushes.map(p => [p.at, null]));
+  const compare = (s, r) => {
+    const off = Math.hypot(s.e - r.e, s.n - r.n);
+    total.photos++; total.place += off <= PIXEL_M; total.answer += s.answer === r.answer; total.worst = Math.max(total.worst, off);
+  };
+  const start = performance.now();
+  for (const r of want.rows) {
+    if (snapshots.has(r.photo)) snapshots.set(r.photo, core.clone());
+    compare(core.step(photo(r.photo), meta.photos[r.photo]), r);
+  }
+  total.ms = (performance.now() - start) / want.rows.length;
+  for (const p of want.pushes) {
+    const run = snapshots.get(p.at).clone();
+    run.push(p.de, p.dn);
+    for (const r of p.rows) compare(run.step(photo(r.photo), meta.photos[r.photo]), r);
+    run.free();
+  }
+  console.log(JSON.stringify({ number, ...total }));
+} else {
+  const { readdirSync } = await import('node:fs');
+  const todo = readdirSync(packed).filter(f => existsSync(new URL(`${f}/expected.json`, packed))), done = [];
+  const worker = async () => {
+    for (let f; (f = todo.pop());) {
+      const text = await new Promise((ok, bad) => {
+        const p = spawn(process.execPath, [fileURLToPath(import.meta.url), f]); let out = '', err = '';
+        p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d); p.on('close', c => c ? bad(new Error(err)) : ok(out));
+      });
+      const r = JSON.parse(text); done.push(r);
+      console.log(`flight ${r.number}: place ${(100 * r.place / r.photos).toFixed(2)}%, answer ${(100 * r.answer / r.photos).toFixed(2)}% of ${r.photos}, worst ${r.worst.toFixed(2)} m, ${r.ms.toFixed(0)} ms per photo`);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  const sum = k => done.reduce((a, r) => a + r[k], 0), place = sum('place') / sum('photos'), answer = sum('answer') / sum('photos');
+  const ok = place >= 0.99 && answer >= 0.99;
+  console.log(`all ${sum('photos')} photos: place ${(100 * place).toFixed(2)}%, answer ${(100 * answer).toFixed(2)}%: ${ok ? 'pass' : 'FAIL'}`);
+  process.exit(ok ? 0 : 1);
+}

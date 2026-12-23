@@ -13,13 +13,13 @@ import numpy as np
 import torch
 from PIL import Image
 
-from .camera import DEV
+from .camera import DEV, flatten
 from .fetch import DATA
 from .flights import OPEN
-from .gridfilter import run_flight
+from .gridfilter import GridFilter, State, run_flight
 from .lostcheck import LostCheck
-from .match import load_photo
-from .net import judge
+from .match import SIZE, _slide, load_photo, map_hp, prepared, to_px
+from .net import judge, predict
 from .pack import read_weights
 from .run_step2 import RECOVER_IN, _spread_out, push_plan, run_pushes
 from .score import NOTICE_WITHIN
@@ -75,6 +75,33 @@ def write_expected(number: int, packed: Path) -> None:
     (home / "raw.bin").write_bytes(b"".join(pictures))
 
 
+def write_parts(packed: Path, number: int = 27, photos=(5, 77, 148)) -> None:
+    """Halfway results of one flight, to check each C++ part on its own."""
+    home = Path(packed) / str(number)
+    flight, net, net_of = packed_flight(home), read_weights(home / "net.bin").to(DEV), {}
+    save = lambda name, t: (home / f"part-{name}.bin").write_bytes(np.asarray(torch.as_tensor(t).cpu(), "<f4").tobytes())
+    for i in photos:
+        flat, mask = flatten(load_photo(flight.photos[i]), flight.quat[i], flight.height[i], flight.heading, flight.sx, flight.sy, SIZE)
+        save(f"flat-{i}", flat), save(f"mask-{i}", mask)
+        x, y = (round(v) for v in to_px(flight, (flight.path_e[i], flight.path_n[i])))
+        texture, m = prepared(flight, i)
+        save(f"scores-{i}", _slide(texture, m, map_hp(flight), (x, y), 40).amax(0))
+        net_of[i] = [x, y]
+    x, y = 150, 90  # the window hangs over the map's corner
+    texture, m = prepared(flight, 77)
+    save("scores-edge", _slide(texture, m, map_hp(flight), (x, y), 120).amax(0))
+    pairs = torch.load(DATA / "round1" / f"pairs-{number}.pt", weights_only=True)["x"][0]
+    pairs = pairs[torch.linspace(0, len(pairs) - 1, 200).long()]
+    save("pairs", pairs), save("chances", predict(net, pairs.to(DEV)))
+    # photos off for ten steps, then on again
+    state, rows = State(GridFilter(), LostCheck(NO_AT, YES_AT, MAX_SPREAD)), []
+    heights = flight.height.copy()
+    flight.height[60:70] = 0  # below 4 m is the same as no photo
+    rows = run_flight(flight, judge(net), first=0, last=90, state=state)
+    flight.height[:] = heights
+    (home / "parts.json").write_text(json.dumps(dict(places=net_of, edge=[x, y], off=[[r.e, r.n, r.spread, r.answer] for r in rows])))
+
+
 def write_original(number: int, packed: Path) -> None:
     home = Path(packed) / str(number)
     (home / "original.json").write_text(json.dumps(answers(load_flight(number, DATA), read_weights(home / "net.bin"))))
@@ -103,6 +130,7 @@ def compare(packed: Path) -> bool:
 if __name__ == "__main__":
     packed = DATA / "packed"
     _spread_out(partial(write_expected, packed=packed), OPEN)
+    write_parts(packed)
     if "compare" in sys.argv:
         _spread_out(partial(write_original, packed=packed), OPEN)
         compare(packed)
