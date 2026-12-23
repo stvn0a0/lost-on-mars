@@ -7,6 +7,7 @@
 - Coding can start before the marks arrive, but nothing is scored until they're in.
 
 **Words**
+- A photo's best match is the highest score within 90 m of the logged position. The largest drift on the open flights is about 62 m, so the true place is always inside.
 - A flight counts for AUC if it has at least 8 right and 8 wrong best matches. Right means within 10 m of truth, unless rough marks widen the line.
 - Lost means the filter's position is more than 10 m from truth (same exception).
 - Photos below 4 m aren't scored. NOT SURE is neither YES nor NO.
