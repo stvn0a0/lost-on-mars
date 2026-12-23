@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 
 from .camera import DEV
+from .flights import refuse_sealed
 from .match import _blur, match_photo, places
 
 DRIFT_M = 0.4  # how far the log may wander between two photos
@@ -132,6 +133,7 @@ def run_flight(flight, judge, check=None, first: int = 0, last: int | None = Non
     state: carry on from here instead of starting fresh. It is changed along the way.
     snapshots: {photo: None} gets filled with a copy of the state just before that photo.
     """
+    refuse_sealed(getattr(flight, "number", None))
     state = state or State(GridFilter(), check)
     belief, check, rows = state.belief, state.check, []
     for i in range(first, len(flight.photos) if last is None else min(last, len(flight.photos))):

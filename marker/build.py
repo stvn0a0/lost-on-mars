@@ -16,18 +16,19 @@ from PIL import Image
 
 from lostmars.camera import flatten
 from lostmars.fetch import DATA
-from lostmars.flights import MARKED
+from lostmars.flights import MARKED, SEALED
 from lostmars.match import _blur, _piece, load_photo, to_px
 from lostmars.track import Flight, load_flight
 
 HERE = Path(__file__).resolve().parent
-PER_FLIGHT, REPEATS, APART = 8, 10, 10
+APART = 10  # places between the two showings of a repeated photo
 HALF_MAP_M, SHIFT_M = 90, 30
 SHARPER = 2  # the photos are sharper than the map, so show them with twice the pixels
 SOFTEN = 0.6  # but not too sharp, or they stop looking like the map
 TILE, STRIP = 208, 440  # map pixels: one photo, and the whole strip
 REACH_M = 28
-BATCHES = {"open-2": 20261223}  # name and random seed
+# name: flights, photos from each, hidden repeats, random seed
+BATCHES = {"open-2": (MARKED, 8, 10, 20261223), "sealed": (SEALED, 15, 0, 20261224)}
 
 
 def pick(flight: Flight, count: int) -> list[int]:
@@ -123,10 +124,11 @@ def map_picture(flight: Flight, center_en) -> tuple[str, float, float]:
 
 def build(batch: str, out: Path) -> None:
     if batch not in BATCHES:
-        raise SystemExit("only the open batch exists until the final test")
-    rng = np.random.default_rng(BATCHES[batch])
-    flights = {f: load_flight(f, DATA) for f in MARKED}
-    order = plan({f: pick(fl, PER_FLIGHT) for f, fl in flights.items()}, REPEATS, BATCHES[batch])
+        raise SystemExit(f"no batch called {batch}")
+    chosen, per_flight, repeats, seed = BATCHES[batch]
+    rng = np.random.default_rng(seed)
+    flights = {f: load_flight(f, DATA, why="mark") for f in chosen}
+    order = plan({f: pick(fl, per_flight) for f, fl in flights.items()}, repeats, seed)
     items, key = [], {}
     for number, i in order:
         flight = flights[number]

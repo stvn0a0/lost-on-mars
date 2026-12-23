@@ -94,8 +94,8 @@ def _along(e, n):
     return np.r_[0, np.cumsum(np.hypot(np.diff(e), np.diff(n)))]
 
 
-def load_flight(number: int, data: Path) -> Flight:
-    require_open(number)
+def load_flight(number: int, data: Path, why: str = "run") -> Flight:
+    require_open(number, why)
     data = Path(data)
     home = data / str(number)
     labels = {f.name[:51]: f for f in (home / "labels").glob("*.xml")}

@@ -2,6 +2,7 @@
 
 python -m lostmars.fetch            all open flights
 python -m lostmars.fetch 9 25       just these
+python -m lostmars.fetch --mark 11  a sealed flight, only to make its marking page
 """
 import http.client
 import json
@@ -77,8 +78,8 @@ def photo_key(name: str) -> str:
     return name[:51]
 
 
-def fetch_flight(flight: int, data: Path = DATA) -> None:
-    require_open(flight)
+def fetch_flight(flight: int, data: Path = DATA, why: str = "run") -> None:
+    require_open(flight, why)
     sol, home = SOL[flight], Path(data) / str(flight)
     for sub in ("photos", "labels"):
         (home / sub).mkdir(parents=True, exist_ok=True)
@@ -149,11 +150,11 @@ class MapFile:
             return np.stack(list(pool.map(row, range(y0, y1))))
 
 
-def fetch_map(flight: int, data: Path = DATA) -> None:
+def fetch_map(flight: int, data: Path = DATA, why: str = "run") -> None:
     """Save the piece of map around a flight, with 250 m to spare on each side."""
     from .track import path_feature
 
-    require_open(flight)
+    require_open(flight, why)
     data = Path(data)
     dest = data / str(flight) / "map.npz"
     if dest.exists():
@@ -173,6 +174,7 @@ def fetch_map(flight: int, data: Path = DATA) -> None:
     x0, y0 = px.min(0).astype(int) - margin
     x1, y1 = px.max(0).astype(int) + margin
     image = big.window(int(x0), int(y0), int(x1), int(y1))
+    dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name("map.part.npz")
     np.savez(part, image=image, corner=np.array([x0, y0]))
     part.replace(dest)
@@ -180,9 +182,10 @@ def fetch_map(flight: int, data: Path = DATA) -> None:
 
 
 if __name__ == "__main__":
-    wanted = [int(a) for a in sys.argv[1:]] or OPEN
-    maps = threading.Thread(target=lambda: [fetch_map(f) for f in wanted])  # Amazon, a different server
+    why = "mark" if "--mark" in sys.argv else "run"
+    wanted = [int(a) for a in sys.argv[1:] if a != "--mark"] or OPEN
+    maps = threading.Thread(target=lambda: [fetch_map(f, why=why) for f in wanted])  # Amazon, a different server
     maps.start()
     for f in wanted:
-        fetch_flight(f)
+        fetch_flight(f, why=why)
     maps.join()
