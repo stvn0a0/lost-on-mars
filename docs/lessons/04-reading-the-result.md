@@ -24,6 +24,16 @@ The check says "I'm not lost" and is wrong 1.7% of the time. But eight of the el
 
 **Pause:** which number would you want if you were flying?
 
+## Your turn
+
+Four matches: two right (0.9 and 0.6) and two wrong (0.4 and 0.7). Work out the AUC by hand first: of the four right-wrong pairs, how many have the right one on top? Then check:
+
+```
+.venv/Scripts/python -c "import numpy as np; from lostmars.score import auc; print(auc(np.array([.9, .4, .6, .7]), np.array([True, False, True, False])))"
+```
+
+Now change one number so it becomes 1.
+
 ## Remember
 
 - **AUC:** the chance that a right case scores higher than a wrong one. 0.5 is guessing.
