@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lostmars"
+version = "0.1.0"
+description = "Find NASA's Mars helicopter from its own photos, and say when you can't"
+requires-python = ">=3.12"
+dependencies = ["numpy", "pillow", "torch"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
