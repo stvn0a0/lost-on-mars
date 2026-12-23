@@ -58,6 +58,9 @@ def test_refuses_when_the_code_moved_on_from_the_tag(ready):
     git(ready[0], "commit", "-qam", "b")
     with pytest.raises(SystemExit, match="tag"):
         allowed(ready)
+    with pytest.raises(SystemExit, match="never started"):
+        allowed(ready, crash="a missing folder")
+    final.note_start(*ready, None)
     allowed(ready, crash="a missing folder")
 
 
@@ -76,7 +79,7 @@ def test_refuses_when_a_result_exists(ready):
 
 
 def test_refuses_a_second_start_unless_the_first_crashed(ready):
-    final.note_start(ready[1])
+    final.note_start(*ready, None)
     with pytest.raises(SystemExit, match="started"):
         allowed(ready)
     allowed(ready, crash="out of memory")
@@ -90,8 +93,11 @@ def test_a_push_during_yes_is_told_apart():
     before = [row(0), row(1, "YES")]
     still = np.zeros(60)
     calm = final.push_result([row(0)], [row(i, "YES" if i == 4 else "NOT SURE") for i in range(1, 41)], still, still)
-    assert calm == dict(noticed=True, already=False, back=True)
-    assert final.push_result(before, [row(i, "YES") for i in range(2, 42)], still, still)["already"]
+    assert calm == dict(noticed=True, wide=False, back=True)
+    assert final.push_result(before, [row(i, "YES") for i in range(2, 42)], still, still)["wide"]
+    # it said YES earlier, now says NOT SURE, but still searches 150 m around, so the push stays in sight
+    after = [Row(i, 0.0, 0.0, 1.0, 0.9, "NO", 150, 1.0) for i in range(1, 41)]
+    assert final.push_result([row(0, "NOT SURE")], after, still, still)["wide"]
     late = final.push_result([row(0)], [row(i, "YES" if i == 11 else "NO") for i in range(1, 41)], still, still)
     assert not late["noticed"]
 
@@ -103,7 +109,7 @@ def test_back_is_read_at_the_last_photo_in_the_air():
 
 def example(flight, errors, answers):
     marked = [dict(photo=10 * k, log=20.0, alone=e + 1, full=e + 2, program=e, network=a, match="NOT SURE", match_err=e) for k, (e, a) in enumerate(zip(errors, answers))]
-    pushes = [dict(noticed=True, already=k == 0, back=k < 2) for k in range(4)]
+    pushes = [dict(noticed=True, wide=k == 0, back=k < 2) for k in range(4)]
     return dict(flight=flight, marked=marked, cant_tell=1, pushes=pushes, match_pushes=pushes)
 
 
@@ -115,8 +121,9 @@ def test_the_report_has_the_right_counts():
     assert "| network | 5 of 6 (83%) |" in text  # NO when fine
     assert "| 1 of 6 (17%) |" in text  # wrong among all NO answers
     assert "| 1 of 2 (50%) |" in text  # lost photos on which it said NO
-    assert "| 11 | 4 of 5 |" in text  # placed out of shown
-    assert "| all | 8 of 8 (100%) | 2 | 6 of 6 (100%) | 4 of 8 (50%) |" in text
+    # placed out of shown, then every method on that flight alone
+    assert "| 11 | 4 of 5 | 0 of 4 (0%), 20.0 m | 2 of 4 (50%), 8.0 m | 2 of 4 (50%), 9.0 m | 2 of 4 (50%), 7.0 m |" in text
+    assert "| all | 8 of 8 (100%) | 2 | 6 of 6 (100%) | 4 of 8 (50%) | 2 of 6 (33%) |" in text
     assert "30.0 m" in text
 
 
@@ -135,7 +142,7 @@ def test_a_crash_is_told():
 
 
 def test_the_browser_part_adds_up_all_flights():
-    runs = [dict(number=11, photos=100, place=100, answer=99), dict(number=15, photos=300, place=299, answer=300)]
+    runs = [dict(number=11, flown=100, flownPlace=100, flownAnswer=99), dict(number=15, flown=300, flownPlace=299, flownAnswer=300)]
     text = final.browser_part(runs)
     assert "400 photos" in text and "99.75%" in text and "1 more" not in text
 
@@ -144,3 +151,23 @@ def test_never_happened_is_not_called_certain():
     never, always = np.array([[0, 1]] * 9, bool), np.array([[1, 1]] * 9, bool)
     assert final._range([never]) == final._range([always]) == "too few to say"
     assert " to " in final._range([np.array([[0, 1], [1, 1]] * 5, bool)])
+
+
+def test_a_rerun_needs_the_very_same_marks(ready):
+    final.note_start(*ready, None)
+    file = ready[1] / "marks-sealed.json"
+    file.write_text(file.read_text().replace("1.0", "1.5"))
+    with pytest.raises(SystemExit, match="marks"):
+        allowed(ready, crash="out of memory")
+
+
+def test_every_crash_is_remembered(ready):
+    for crash in (None, "out of memory", "a full disk"):
+        final.note_start(*ready, crash)
+    assert final.crashes(ready[1]) == "out of memory; then: a full disk"
+
+
+def test_a_branch_called_final_is_not_the_tag(ready):
+    git(ready[0], "tag", "-d", "final"), git(ready[0], "branch", "final")
+    with pytest.raises(SystemExit, match="tag"):
+        allowed(ready)

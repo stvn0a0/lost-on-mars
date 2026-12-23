@@ -44,6 +44,9 @@ server.listen(0, '127.0.0.1', async () => {
       check(await p.textContent('#lost') === 'Not sure' && /logged motion/.test(await p.textContent('#why')), 'laptop: photos off means not sure'); await p.click('#photos');
       await p.click('#flights button[value="26"]'); await p.click('#flights button[value="12"]'); await reach(8);
       check(await p.getAttribute('#flights button[value="12"]', 'aria-pressed') === 'true' && /of 19\d|of 18\d/.test(await p.textContent('#progress')), 'laptop: quick switching ends on the last flight chosen', await p.textContent('#progress'));
+      check(/really was/.test(await p.textContent('#real')), 'laptop: hand-marked flight says so');
+      await p.click('#flights button[value="10"]'); await reach(2); check(/NASA/.test(await p.textContent('#real')), 'laptop: other flights name NASA’s path');
+      await p.click('#flights button[value="12"]'); await reach(8);
       await p.click('#pause'); await p.waitForTimeout(700); const still = await photo(); await p.waitForTimeout(900); check(await photo() === still, 'laptop: pause holds');
       await p.focus('#restart'); await p.keyboard.press('Enter'); await reach(3); check(await photo() < still, 'laptop: restart by keyboard');
       check(await fits(), 'laptop: no sideways scroll'); check(!errors.length, 'laptop: no errors', errors.join(' | '));

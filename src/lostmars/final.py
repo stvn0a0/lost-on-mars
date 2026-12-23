@@ -6,6 +6,7 @@ python -m lostmars.final               the real run, once
 python -m lostmars.final --browser     afterward: compare with the version on the web page
 """
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import torch
 
 from .fetch import DATA
 from .flights import OPEN, SEALED
-from .gridfilter import run_flight
+from .gridfilter import SEARCH_M, run_flight
 from .lostcheck import LostCheck
 from .match import best_place, match_photo
 from .net import join, judge, train
@@ -49,19 +50,38 @@ def check_ready(repo: Path, data: Path, result: Path, crash: str | None) -> Mark
         raise SystemExit(f"{result} exists. The final test runs once.")
     if _git(repo, "status", "--porcelain"):
         raise SystemExit("some files are changed and not committed")
-    tagged = _git(repo, "rev-parse", "--verify", "--quiet", "final^{commit}")
+    tagged = _git(repo, "rev-parse", "--verify", "--quiet", "refs/tags/final^{commit}")
     if not tagged:
         raise SystemExit("the tag `final` doesn't exist yet")
+    starts = _starts(data)
+    if crash and not starts:
+        raise SystemExit("--after-crash makes no sense: the final test was never started")
     if tagged != _git(repo, "rev-parse", "HEAD") and not crash:
         raise SystemExit("the code isn't the code under the tag `final`")
-    if (data / STARTED).exists() and not crash:
+    if starts and not crash:
         raise SystemExit("the final test was started before. If it crashed, say what broke with --after-crash")
+    if starts and starts[0]["marks"] != _fingerprint(data):
+        raise SystemExit("the marks aren't the ones the first start used")
     return load_marks(data / MARKS, json.loads((data / KEY).read_text()))
 
 
-def note_start(data: Path) -> None:
-    with open(data / STARTED, "a") as f:
-        f.write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+def _fingerprint(data: Path) -> str:
+    return hashlib.sha256((data / MARKS).read_bytes() + (data / KEY).read_bytes()).hexdigest() if (data / MARKS).exists() else ""
+
+
+def _starts(data: Path) -> list[dict]:
+    file = data / STARTED
+    return [json.loads(line) for line in file.read_text(encoding="utf8").splitlines()] if file.exists() else []
+
+
+def note_start(repo: Path, data: Path, crash: str | None) -> None:
+    note = dict(time=time.strftime("%Y-%m-%d %H:%M:%S"), commit=_git(repo, "rev-parse", "HEAD"), marks=_fingerprint(data), crash=crash)
+    with open(data / STARTED, "a", encoding="utf8") as f:
+        f.write(json.dumps(note) + "\n")
+
+
+def crashes(data: Path) -> str | None:
+    return "; then: ".join(s["crash"] for s in _starts(data) if s["crash"]) or None
 
 
 def freeze(data: Path, folder: Path = FROZEN) -> None:
@@ -83,7 +103,7 @@ def freeze(data: Path, folder: Path = FROZEN) -> None:
 def push_result(before, after, true_e, true_n) -> dict:
     """before: rows up to the push. after: rows from the push on."""
     r = [x for x in after if x.p is not None][-1]
-    return dict(noticed=push_noticed(after, after[0].photo), already=bool(before) and before[-1].answer == "YES",
+    return dict(noticed=push_noticed(after, after[0].photo), wide=after[0].half_m > SEARCH_M or (bool(before) and before[-1].answer == "YES"),
                 back=bool(np.hypot(r.e - true_e[r.photo], r.n - true_n[r.photo]) <= NEAR_M))
 
 
@@ -158,12 +178,14 @@ def report(found: list[dict], crash: str | None, title: str = "The final test") 
         parts, text = share(lambda m, key=key: m[key] <= NEAR_M)
         rows.append([name, text, _range(parts), meters([m[key] for m in every])])
     out += _table(["Method", "Within 5 m", "95% range", "Median error"], rows)
-    rows = []
+    rows, ends = [], []
     for f in found:
         last = f["marked"][-1] if f["marked"] else None
-        rows.append([f["flight"], f"{len(f['marked'])} of {len(f['marked']) + f['cant_tell']}", share(lambda m: m["program"] <= NEAR_M, only=f)[1],
-                     meters([m["program"] for m in f["marked"]]), *(f"{last[k]:.1f} m" if last else "–" for k in METHODS)])
-    out += _table(["Flight", "Photos placed", "Program within 5 m", "Program, median error", *(f"Last marked photo: {n}" for n in METHODS.values())], rows)
+        each = lambda k: f"{share(lambda m: m[k] <= NEAR_M, only=f)[1]}, {meters([m[k] for m in f['marked']])}" if last else "–"
+        rows.append([f["flight"], f"{len(f['marked'])} of {len(f['marked']) + f['cant_tell']}", *(each(k) for k in METHODS)])
+        ends.append([f["flight"], *(f"{last[k]:.1f} m" if last else "–" for k in METHODS)])
+    out += ["", "Flight by flight, the share within 5 m and the median error:"] + _table(["Flight", "Photos placed", *METHODS.values()], rows)
+    out += ["", "How far off at the last marked photo:"] + _table(["Flight", *METHODS.values()], ends)
     out += ["", "## Does it know when it's lost?"]
     rows, each = [], []
     for key, (name, err) in JUDGES.items():
@@ -177,9 +199,10 @@ def report(found: list[dict], crash: str | None, title: str = "The final test") 
     out += _table(["Flight", "Marked photos lost", "NO when fine", "NO but lost", "Lost photos where it said NO"], each)
     out += ["", "## After a push of 100 m"]
     line = lambda name, items="pushes", only=None: [
-        name, share(lambda p: p["noticed"], items=items, only=only)[1], sum(p["already"] for f in found if only is None or f is only for p in f[items]),
-        share(lambda p: p["noticed"], lambda p: not p["already"], items, only)[1], share(lambda p: p["back"], items=items, only=only)[1]]
-    out += _table(["Flight", "Noticed within 10 photos", "Began while it already said YES", "Noticed, without those", "Back within 5 m"],
+        name, share(lambda p: p["noticed"], items=items, only=only)[1], sum(p["wide"] for f in found if only is None or f is only for p in f[items]),
+        share(lambda p: p["noticed"], lambda p: not p["wide"], items, only)[1], share(lambda p: p["back"], items=items, only=only)[1],
+        share(lambda p: p["back"], lambda p: not p["wide"], items, only)[1]]
+    out += _table(["Flight", "Noticed within 10 photos", "Began while it already searched wide", "Noticed, without those", "Back within 5 m", "Back, without those"],
                   [*(line(f["flight"], only=f) for f in found), line("all"), line("all, plain match score", "match_pushes")])
     ranges = [_range(share(lambda p, k=k: p[k], items="pushes")[0]) for k in ("noticed", "back")]
     out += ["", f"95% ranges for all flights: noticed {ranges[0]}, back {ranges[1]}.", ""]
@@ -187,10 +210,10 @@ def report(found: list[dict], crash: str | None, title: str = "The final test") 
 
 
 def browser_part(runs: list[dict]) -> str:
-    total = {k: sum(r[k] for r in runs) for k in ("photos", "place", "answer")}
-    pct = lambda k: f"{100 * total[k] / total['photos']:.2f}%"
-    return (f"## The version in the browser\n\nIt ran on the same flights afterward, pushes included: {total['photos']} photos. "
-            f"Its place is within one map pixel on {pct('place')} of them, and its answer is the same on {pct('answer')}.\n")
+    total = {k: sum(r[k] for r in runs) for k in ("flown", "flownPlace", "flownAnswer")}
+    pct = lambda k: f"{100 * total[k] / total['flown']:.2f}%"
+    return (f"## The version in the browser\n\nIt ran on the same flights afterward, pushes included: {total['flown']} photos above 4 m. "
+            f"Its place is within one map pixel on {pct('flownPlace')} of them, and its answer is the same on {pct('flownAnswer')}.\n")
 
 
 def _limits() -> dict:
@@ -250,8 +273,10 @@ def main(argv=None) -> None:
         return None
     marks = check_ready(REPO, DATA, result, a.after_crash)
     print(f"{len(marks.spots)} photos placed, {marks.cant_tell} can't tell", flush=True)
-    note_start(DATA)
-    text = report(run(SEALED, DATA, DATA / "packed", DATA / "final", False), a.after_crash)
+    note_start(REPO, DATA, a.after_crash)
+    text = report(run(SEALED, DATA, DATA / "packed", DATA / "final", False), crashes(DATA))
+    now = _starts(DATA)[-1]
+    text += f"\nRun on {now['time']} with code {now['commit'][:12]}. Fingerprint of the marks: {now['marks'][:16]}.\n"
     result.write_text(text, encoding="utf8")
     print(text)
 

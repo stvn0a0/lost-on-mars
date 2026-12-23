@@ -1,4 +1,5 @@
 import type { Meta } from './core.ts';
+import { download } from './download.ts';
 import { MapView } from './map-view.ts';
 import { Player, savedStep } from './state.ts';
 import type { Ask, Tell } from './worker.ts';
@@ -43,6 +44,7 @@ function ready(m: Meta, map: ImageBitmap) {
   player.photos = m.photos.length;
   $('loading').hidden = true;
   $('checked').textContent = m.checkedBy === 'corrected path' ? 'Compared with NASA’s path, corrected with positions marked by hand.' : 'Compared with NASA’s path. No positions were marked by hand on this flight.';
+  $('real').textContent = m.checkedBy === 'corrected path' ? '✕ is where it really was' : '✕ is where NASA’s path puts it';
   view.open(m, map);
   tick();
 }
@@ -71,7 +73,7 @@ function tick() {
 
 // ---- saved results, for devices that can't do the math
 async function loadSaved(run: number) {
-  const at = `${STAND_IN}${flight}/`, get = async (f: string) => { const r = await fetch(at + f); if (!r.ok) throw new Error(f); return r; };
+  const at = `${STAND_IN}${flight}/`, get = (f: string) => download(at + f);
   try {
     const [m, map, rows, photos] = await Promise.all([get('meta.json').then(r => r.json()), get('map.jpg').then(r => r.blob()).then(b => createImageBitmap(b)), get('saved.json').then(r => r.json()), get('photos.bin').then(r => r.blob())]);
     if (run !== player.run) return;

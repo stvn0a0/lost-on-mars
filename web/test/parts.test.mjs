@@ -49,6 +49,14 @@ test('the network gives the same chances', { skip }, () => {
   assert.ok(want.length === 200 && biggest(got, want) < 1e-3);
 });
 
+test('the network is asked about the best height', { skip }, async () => {
+  const { core, meta, photo } = await open(26), want = json('26/expected.json').rows.slice(0, 48);
+  for (const r of want) {
+    const s = core.step(photo(r.photo), meta.photos[r.photo]);
+    assert.ok(Math.abs((s.p ?? -1) - (r.p ?? -1)) < 0.01, `photo ${r.photo}: ${s.p}, not ${r.p}`);
+  }
+});
+
 test('photos off for ten steps, then on again', { skip }, () => {
   const { off } = json('27/parts.json');
   ready.core.reset();

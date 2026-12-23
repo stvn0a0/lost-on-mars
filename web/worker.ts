@@ -1,4 +1,5 @@
 // Downloads a flight and does the heavy math, so the page itself never freezes.
+import { download as get } from './download.ts';
 import { Core, PHOTO_H, PHOTO_W, type Meta, type Step } from './core.ts';
 
 export type Ask =
@@ -54,12 +55,6 @@ class Stream {
     return this.data.slice(from, from + size);
   }
   cancel() { this.stop.abort(); }
-}
-
-async function get(url: string): Promise<Response> {
-  const reply = await fetch(url, { signal: AbortSignal.timeout(60000) });
-  if (!reply.ok) throw new Error(`${reply.status}`);
-  return reply;
 }
 
 function grey(picture: ImageBitmap): Uint8Array {

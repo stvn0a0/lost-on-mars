@@ -29,7 +29,7 @@
   <div id="count"></div>
   <p><b>1.</b> Find something in the strip (left) that you can also find on the map (right): a long ridge, a bend, a group of rocks.</p>
   <p><b>2.</b> Click it in the strip, then click the same thing on the map. The strip snaps into place.</p>
-  <p><b>3.</b> Hold <kbd>B</kbd> to compare. Drag the strip on the map to fine-tune, or click a new pair. The small ring in the middle of the strip must end up inside the big dashed circle.</p>
+  <p><b>3.</b> Hold <kbd>B</kbd> to compare. Drag the strip on the map to fine-tune, or click a new pair. The small ring in the middle of the strip usually ends up inside the big dashed circle, but not always. If the ground fits better outside it, trust the ground.</p>
   <label>Strip strength <input id="fade" type="range" min="0" max="100" value="65"></label>
   <div class="row"><button id="blink">Blink (B)</button></div>
   <div class="row"><button id="left">Turn left (Q)</button><button id="right">Turn right (E)</button></div>
@@ -55,7 +55,7 @@ let at = 0, drag, yaw, zoom, picture, ground, opened, picked, blinkOff = false, 
 const views = { c: { x: 0, y: 0 }, strip: { x: 0, y: 0 } };  // what each side is centered on, in map pixels
 
 const load = src => new Promise(done => { const i = new Image(); i.onload = () => done(i); i.src = src; });
-const REACH_M = 45;  // the window is shifted by up to 30 m, plus 15 m for errors in NASA's path
+const REACH_M = 45;  // the window is shifted by up to 30 m, plus 15 m for errors in NASA's path. A hint, not a limit
 const SIZE = () => picture.width / 2;  // the strip has two pixels per map pixel
 
 async function show(index) {

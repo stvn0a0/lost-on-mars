@@ -8,10 +8,13 @@ import { json, open, packed } from './shared.mjs';
 const PIXEL_M = 0.25;
 if (process.argv[2]) {
   const number = +process.argv[2], { core, meta, photo } = await open(number), want = json(`${number}/expected.json`);
-  const total = { photos: 0, place: 0, answer: 0, worst: 0, ms: 0 }, snapshots = new Map(want.pushes.map(p => [p.at, null]));
+  const total = { photos: 0, place: 0, answer: 0, worst: 0, ms: 0, flown: 0, flownPlace: 0, flownAnswer: 0, chance: 0 }, snapshots = new Map(want.pushes.map(p => [p.at, null]));
   const compare = (s, r) => {
     const off = Math.hypot(s.e - r.e, s.n - r.n);
     total.photos++; total.place += off <= PIXEL_M; total.answer += s.answer === r.answer; total.worst = Math.max(total.worst, off);
+    if (r.p === null) return;  // below 4 m there's nothing to match
+    total.flown++; total.flownPlace += off <= PIXEL_M; total.flownAnswer += s.answer === r.answer;
+    total.chance += Math.abs(s.p - r.p) > 0.01;
   };
   const start = performance.now();
   for (const r of want.rows) {
@@ -36,12 +39,12 @@ if (process.argv[2]) {
         p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d); p.on('close', c => c ? bad(new Error(err)) : ok(out));
       });
       const r = JSON.parse(text); done.push(r);
-      console.log(`flight ${r.number}: place ${(100 * r.place / r.photos).toFixed(2)}%, answer ${(100 * r.answer / r.photos).toFixed(2)}% of ${r.photos}, worst ${r.worst.toFixed(2)} m, ${r.ms.toFixed(0)} ms per photo`);
+      console.log(`flight ${r.number}: place ${(100 * r.place / r.photos).toFixed(2)}%, answer ${(100 * r.answer / r.photos).toFixed(2)}% of ${r.photos}, worst ${r.worst.toFixed(2)} m, network off by over 0.01 on ${r.chance}, ${r.ms.toFixed(0)} ms per photo`);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  const sum = k => done.reduce((a, r) => a + r[k], 0), place = sum('place') / sum('photos'), answer = sum('answer') / sum('photos');
+  const sum = k => done.reduce((a, r) => a + r[k], 0), place = sum('flownPlace') / sum('flown'), answer = sum('flownAnswer') / sum('flown');
   const ok = place >= 0.99 && answer >= 0.99;
-  console.log(`all ${sum('photos')} photos: place ${(100 * place).toFixed(2)}%, answer ${(100 * answer).toFixed(2)}%: ${ok ? 'pass' : 'FAIL'}`);
+  console.log(`all ${sum('photos')} photos, ${sum('flown')} of them above 4 m: place ${(100 * place).toFixed(2)}%, answer ${(100 * answer).toFixed(2)}%: ${ok ? 'pass' : 'FAIL'}`);
   process.exit(ok ? 0 : 1);
 }

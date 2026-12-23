@@ -24,7 +24,7 @@
       <p>The download broke off. Check your connection.</p>
       <button type="button" id="again">Try again</button>
     </div>
-    <p class="real">✕ is where it really was</p>
+    <p class="real" id="real">✕ is where it really was</p>
   </div>
 
   <div class="panel">
@@ -56,7 +56,7 @@
     <div id="flights" role="group" aria-labelledby="pick"></div>
     <p><span id="better">One of the better flights. <a href="#all">See them all.</a></span> <span id="checked"></span></p>
   </div>
-  <p class="credit">Photos and map: Courtesy NASA/JPL-Caltech. The matching runs in your browser, on the real photos.</p>
+  <p class="credit">Photos: Courtesy NASA/JPL-Caltech. Map: NASA/JPL-Caltech/University of Arizona. The matching runs in your browser, on the real photos.</p>
 </section>
 
 <article>
@@ -89,7 +89,7 @@
       <li>At telling right matches from wrong ones, the network scores <b>{{auc}}</b>, where 1 is perfect and 0.5 is guessing. The best simple rule scores {{simple}}. Inside the whole check, though, the plain match score does nearly as well as the network.</li>
     </ul>
     <p>A score that high is suspicious, so I tried to break it. I kept the places and swapped in photos from somewhere else. The network’s typical confidence fell from about 1.00 to 0.01, so it really compares the two.</p>
-    <p>The true positions come from me, matching photos to the map by hand on five flights. When I marked the same photo twice, the two marks were typically {{gap}} apart, but 5 and 9 m in two of five cases.</p>
+    <p>On five flights, the true positions come from me, matching photos to the map by hand. On the other six they’re NASA’s published path, which may itself be off by a few meters. When I marked the same photo twice, the two marks were typically {{gap}} apart, but 5 and 9 m in two of five cases.</p>
   </section>
 
   <section>
@@ -113,7 +113,7 @@
   <section>
     <h2>Credit</h2>
     <p>Finding this helicopter by matching its photos to an orbital map was <a href="https://orbilu.uni.lu/bitstream/10993/66967/1/ingenuity_mbl_revision_orbilu.pdf">JPL’s idea (Georgakis and others, 2025)</a>. <a href="https://huyj2001-ship-it.github.io/">OnePeak</a>, a student project by Yujie Hu, does it too and reports a smaller error on 56 flights. What I built is the matcher, filter and network behind this page, the version that runs in your browser, and the test of when to trust it.</p>
-    <p>Photos, flight logs and map: Courtesy NASA/JPL-Caltech. This page isn’t made or endorsed by NASA.</p>
+    <p>Photos and flight logs: Courtesy NASA/JPL-Caltech. Map: HiRISE, NASA/JPL-Caltech/University of Arizona. This page isn’t made or endorsed by NASA.</p>
     <p>Wei-Han (Steven) Chen</p>
   </section>
 </article>

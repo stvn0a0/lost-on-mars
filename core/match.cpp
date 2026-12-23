@@ -54,8 +54,9 @@ Image Matcher::slide(const Prepared& photo, const Bytes& map, int x, int y, int 
         float t = total[k].row(j)[i], spread = std::max(square[k].row(j)[i] - t * t / area[k], 0.1f);
         float s = c[size_t(j) * n + i] / std::sqrt(spread * strength[k]);
         if (s > out.row(j)[i]) {
-          out.row(j)[i] = s;
+          // Compare first: at the same spot, writing s would hide that this height is better.
           if (best && (best->height < 0 || s > out.row(best->row)[best->col])) *best = {k, j, i};
+          out.row(j)[i] = s;
         }
       }
   };
