@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lost on Mars: finding NASA’s helicopter from its own photos</title>
+<meta name="description" content="NASA’s Mars helicopter had no GPS. Replay its real flights while a program in your browser finds it from its photos, and says when it can’t.">
+<meta name="theme-color" content="#2a2f38">
+<link rel="preload" href="overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Lost on Mars</h1>
+  <p>NASA’s Mars helicopter had no GPS. Its photos can find it again.</p>
+</header>
+
+<main>
+<section class="replay" aria-label="Flight replay">
+  <div class="stage">
+    <canvas id="map" role="img" aria-label="Map from orbit with two paths: where the helicopter thought it was, and where its photos put it"></canvas>
+    <p id="loading" class="note">Loading the map…</p>
+    <div id="problem" class="note" hidden>
+      <p>The download broke off. Check your connection.</p>
+      <button type="button" id="again">Try again</button>
+    </div>
+    <p class="real">✕ is where it really was</p>
+  </div>
+
+  <div class="panel">
+    <div id="answer" class="answer">
+      <h2>Am I lost?</h2>
+      <p id="lost" class="verdict">–</p>
+      <p id="why" class="why"></p>
+    </div>
+    <dl class="off">
+      <div class="log"><dt>Log alone, off by</dt><dd id="off-log">–</dd></div>
+      <div class="photos"><dt>With photos, off by</dt><dd id="off-photos">–</dd></div>
+    </dl>
+    <figure>
+      <canvas id="photo" width="640" height="480" role="img" aria-label="The photo the helicopter just took"></canvas>
+      <figcaption>The photo it just took <span id="progress"></span></figcaption>
+    </figure>
+    <div class="buttons">
+      <button type="button" id="push" class="main" disabled>Push it 100 m away</button>
+      <button type="button" id="photos" disabled>Turn photos off</button>
+      <button type="button" id="pause" disabled>Pause</button>
+      <button type="button" id="restart" disabled>Restart</button>
+    </div>
+    <p id="saved" class="saved" hidden></p>
+    <p id="status" class="hidden" role="status"></p>
+  </div>
+
+  <div class="choose">
+    <h2 id="pick">Flight</h2>
+    <div id="flights" role="group" aria-labelledby="pick"></div>
+    <p><span id="better">One of the better flights. <a href="#all">See them all.</a></span> <span id="checked"></span></p>
+  </div>
+  <p class="credit">Photos and map: Courtesy NASA/JPL-Caltech. The matching runs in your browser, on the real photos.</p>
+</section>
+
+<article>
+  <section id="all">
+    <h2>Every flight, bad ones included</h2>
+    <p>“Off at the end” is the distance from the true place at the last photo above 4 m. A flight counts as lost while it’s more than 10 m off.</p>
+    <p class="slide">Slide the table sideways to see the pushes.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Results for every flight"><!--TABLE--></div>
+    <p>Flight 25 ends worse with photos than without. Flight 26 is lost for more than half the flight, and says so. On the flights checked by NASA’s path only, that path may itself be off by a few meters.</p>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><img src="pictures/1-photo.webp" width="480" height="480" loading="lazy" alt="A round-looking gray photo of sand ridges and small rocks, with the helicopter’s star-shaped shadow"><h3>Take the photo</h3><p>The camera points down through a very wide lens, so the ground looks bent. The small star is the helicopter’s own shadow.</p></li>
+      <li><img src="pictures/2-flat.webp" width="480" height="480" loading="lazy" alt="The same ground, flattened into an odd-shaped piece of map"><h3>Flatten it</h3><p>With the lens model and the logged height and tilt, every spot on the ground is looked up in the photo. Now it’s a small piece of map.</p></li>
+      <li><img src="pictures/3-scores.webp" width="480" height="480" loading="lazy" alt="A dark picture with reddish streaks and one pale bright spot"><h3>Try every place</h3><p>Slide that piece over the orbital map and score each position. The streaks are ridges that look alike. The brightest spot fits best.</p></li>
+      <li><img src="pictures/4-placed.webp" width="480" height="480" loading="lazy" alt="The flattened photo lying on the brown orbital map, with ridges and a band of rocks continuing across its edge"><h3>Combine it with motion</h3><p>One photo can be wrong. So the program keeps a grid of all likely places, moves it along with the logged motion, and lets each photo vote. New ground counts more.</p></li>
+    </ol>
+    <p>Last, a small neural network looks at the photo and the map side by side and answers one question: is this the same place? Its recent answers, and how spread out the grid is, become “yes”, “no” or “not sure”.</p>
+  </section>
+
+  <section>
+    <h2>How “Am I lost?” was tested</h2>
+    <p>The pass marks were written down before any score was computed. Each flight was scored by a network that had never seen that flight.</p>
+    <ul>
+      <li>It says it’s fine on <b>{{fine}}</b> of the photos where it is fine.</li>
+      <li>When it says it’s fine, it’s wrong <b>{{wrong}}</b> of the time. That average hides something: most flights never got lost. On the {{lostFlights}} that did, it’s about <b>{{wrongLost}}</b>.</li>
+      <li>After a push of 100 m it noticed <b>{{noticed}}</b> of the time, within 10 photos. Only <b>{{back}}</b> of the pushed runs were back within 5 m after 40 photos.</li>
+      <li>At telling right matches from wrong ones, the network scores <b>{{auc}}</b>, where 1 is perfect and 0.5 is guessing. The best simple rule scores {{simple}}. Inside the whole check, though, the plain match score does nearly as well as the network.</li>
+    </ul>
+    <p>A score that high is suspicious, so I tried to break it. I kept the places and swapped in photos from somewhere else. The network’s typical confidence fell from about 1.00 to 0.01, so it really compares the two.</p>
+    <p>The true positions come from me, matching photos to the map by hand on five flights. When I marked the same photo twice, the two marks were typically {{gap}} apart, but 5 and 9 m in two of five cases.</p>
+  </section>
+
+  <section>
+    <h2>What didn’t work</h2>
+    <ul>
+      <li><b>Forecasting where it gets lost.</b> The first plan was to look at the map alone and predict where matching fails. It scored 0.80 on three flights and 0.48 on new ones. That’s a coin flip, so I dropped it.</li>
+      <li><b>Marking single photos by hand.</b> I couldn’t place 37 of 50. Joining each photo with its neighbors into a strip fixed that: 36 of 50 placed.</li>
+      <li><b>Finding the way back.</b> Noticing that it’s lost works much better than recovering. Try the push button a few times.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What it assumes</h2>
+    <ul>
+      <li>The ground is flat. On slopes, the flattened photo is slightly wrong.</li>
+      <li>The logged height and tilt are about right. My hand marks use them too, so an error there would affect both.</li>
+      <li>The filter’s settings were chosen on these same flights. The network and its limits were not.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Credit</h2>
+    <p>Finding this helicopter by matching its photos to an orbital map was <a href="https://orbilu.uni.lu/bitstream/10993/66967/1/ingenuity_mbl_revision_orbilu.pdf">JPL’s idea (Georgakis and others, 2025)</a>. <a href="https://huyj2001-ship-it.github.io/">OnePeak</a>, a student project by Yujie Hu, does it too and reports a smaller error on 56 flights. What I built is the matcher, filter and network behind this page, the version that runs in your browser, and the test of when to trust it.</p>
+    <p>Photos, flight logs and map: Courtesy NASA/JPL-Caltech. This page isn’t made or endorsed by NASA.</p>
+    <p>Wei-Han (Steven) Chen</p>
+  </section>
+</article>
+</main>
+<script src="main.js"></script>
+</body>
+</html>
