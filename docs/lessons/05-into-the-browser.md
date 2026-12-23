@@ -27,7 +27,15 @@ The fast version (`core/fft.cpp`) splits a long transform into short ones of 2, 
 
 ## How do we know the C++ is right?
 
-The Python version was already tested, so it's the answer key. Both ran on 10,651 photos. The place agreed within one map pixel on 100% of them, and the answer agreed on 99.96%. On this PC a normal search takes about 0.1 s per photo in the browser.
+The Python version was already tested, so it's the answer key. Both ran on 10,651 photos. The first time, the place agreed on all of them and the answer on 99.96%. The pass line was 99%, so that looked done.
+
+It wasn't. A review found that the last 0.04% was a real bug. When two heights scored best at the same spot, the C++ wrote down the new score first and compared second, so it compared the score with itself and kept the wrong height. The network then got a slightly wrong picture. With those two lines swapped, both versions give the same place and answer on every photo.
+
+**Pause:** why didn't the comparison catch it?
+
+Because it only looked at the end result. The network's own number was off by as much as 0.5 on one photo, but the check averages several photos and usually hid it. Now that number is compared too.
+
+On this PC a normal search takes about 0.1 s per photo in the browser.
 
 That shows the two versions agree. It doesn't show that either is right about Mars. That's what the hand marks are for.
 
@@ -48,4 +56,6 @@ The last two of its eight numbers are cut off because the piece would hang over 
 - **Fourier transform:** "score every shift" becomes "multiply once per wave".
 - **It wraps around.** Leave enough room that the wrapped part never matters.
 - **Rewriting code?** Keep the old version as the answer key and set the pass line first. Ours was 99%.
+- **A small mismatch is a clue, not noise.** Find out where it comes from, even when you've passed.
+- **Compare the steps in between,** not only the final answer.
 - **Agreeing isn't the same as being right.**
