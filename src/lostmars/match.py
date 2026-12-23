@@ -68,14 +68,20 @@ def to_px(flight: Flight, en) -> tuple[float, float]:
     return flight.origin_px[0] + en[0] / flight.sx, flight.origin_px[1] - en[1] / flight.sy
 
 
+def flat_photo(flight: Flight, i: int, k: float = 1.0) -> tuple[torch.Tensor, torch.Tensor]:
+    """Photo i as a piece of map, at k times the logged height. Kept, because pushes reuse the same photos."""
+    kept = flight.__dict__.setdefault("_flat", {})
+    if (i, k) not in kept:
+        photo = load_photo(flight.photos[i])
+        for h in {k, *HEIGHTS}:
+            kept[i, h] = flatten(photo, flight.quat[i], flight.height[i] * h, flight.heading, flight.sx, flight.sy, SIZE)
+    return kept[i, k]
+
+
 def match_photo(flight: Flight, i: int, center_en, half_m: float) -> torch.Tensor:
-    half = int(half_m / flight.sy)
-    photo, best = load_photo(flight.photos[i]), None
-    for k in HEIGHTS:
-        flat, mask = flatten(photo, flight.quat[i], flight.height[i] * k, flight.heading, flight.sx, flight.sy, SIZE)
-        s = scores(flat, mask, map_hp(flight), to_px(flight, center_en), half)
-        best = s if best is None else torch.maximum(best, s)
-    return best
+    half, center = int(half_m / flight.sy), to_px(flight, center_en)
+    each = [scores(*flat_photo(flight, i, k), map_hp(flight), center, half) for k in HEIGHTS]
+    return torch.stack(each).amax(0)
 
 
 def places(flight: Flight, center_en, side: int) -> tuple[np.ndarray, np.ndarray]:
