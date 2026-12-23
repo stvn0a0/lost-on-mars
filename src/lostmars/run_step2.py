@@ -3,6 +3,8 @@
 python -m lostmars.run_step2 --round 1
 """
 import argparse
+import copy
+import hashlib
 import json
 import sys
 import time
@@ -23,7 +25,7 @@ from .net import MatchNet, Pairs, join, judge, make_pairs, map_pairs, patches, p
 from .score import NOTICE_WITHIN, auc, block_ranges, check_metrics, counts, push_noticed, verdict
 from .signals import simple_signals
 from .track import load_flight
-from .truth import lines, load_marks, repeat_gap, truth
+from .truth import GOOD_GAP_M, lines, load_marks, repeat_gap, truth
 
 PUSHES, PUSH_M, PUSH_SEED, RECOVER_IN = 20, 100.0, 7, 40
 BEST_MATCH_M = 90.0
@@ -41,6 +43,7 @@ class Trace:
     spread: np.ndarray
     weight: np.ndarray
     err: np.ndarray
+    start: int = 0  # for a push: how many scored photos of the normal run came before it
 
 
 def flights_used_for_thresholds(held_out: int) -> set[int]:
@@ -61,22 +64,32 @@ def ranker(values):
     return lambda v: float(np.searchsorted(known, v) / len(known))
 
 
-def _averages(t: Trace) -> np.ndarray:
-    check, out = LostCheck(2, -1, 0), []
-    for p, w in zip(t.p, t.weight):
+def _averages(t: Trace, check: LostCheck | None = None, at: set[int] = frozenset()) -> tuple[np.ndarray, dict]:
+    """The check's running average after every photo, and copies of the check at some moments."""
+    check, out, kept = check or _never(), [], {}
+    for k, (p, w) in enumerate(zip(t.p, t.weight)):
+        if k in at:
+            kept[k] = copy.copy(check)
         check.update(p, 0, w)
         out.append(check.average)
-    return np.array(out)
+    kept.update({k: copy.copy(check) for k in at if k >= len(t.p)})
+    return np.array(out), kept
+
+
+def push_averages(base: Trace, pushes: list[Trace]) -> list[np.ndarray]:
+    """After a push the check still remembers the photos before it, just as in flight."""
+    _, kept = _averages(base, at={t.start for t in pushes})
+    return [_averages(t, copy.copy(kept[t.start]))[0] for t in pushes]
 
 
 def choose_thresholds(training: list[tuple[Trace, list[Trace]]], lost_m: float) -> LostCheck:
     """Most NO answers on fine photos, among settings with at most 3% wrong NOs and 85% of pushes noticed.
 
-    If nothing manages that, the setting that misses those marks (and 65% NO when fine) by the least.
+    Only if nothing manages that: the setting that misses those limits, and 65% NO when fine, by the least.
     """
-    runs = [(_averages(t), t.spread, t.err > lost_m) for t, _ in training]
+    runs = [(_averages(t)[0], t.spread, t.err > lost_m) for t, _ in training]
     average, spread, lost = (np.concatenate(v) for v in zip(*runs))
-    pushed = [_averages(t)[:NOTICE_WITHIN].min() for _, ts in training for t in ts]
+    pushed = [a[:NOTICE_WITHIN].min() for base, ts in training for a in push_averages(base, ts)]
     lowest, best = np.array(pushed), None
     for no_at in np.arange(0.2, 0.96, 0.05):
         for limit in (1.5, 2, 3, 5, 8):
@@ -86,20 +99,46 @@ def choose_thresholds(training: list[tuple[Trace, list[Trace]]], lost_m: float) 
             for yes_at in np.arange(0.05, no_at - 0.04, 0.05):
                 noticed = (lowest <= yes_at).mean()
                 false_alarm = ((average <= yes_at) & ~lost).sum() / max((~lost).sum(), 1)
-                missed = max(0, wrong - 0.03) + max(0, 0.85 - noticed) + max(0, 0.65 - fine)
+                missed = max(0, wrong - 0.03) + max(0, 0.85 - noticed)
+                missed += max(0, 0.65 - fine) if missed > 1e-9 else 0
+                missed += 1 if missed > 1e-9 else 0  # any setting within both limits comes first
                 rank = (-round(float(missed), 6), round(float(fine), 6), -round(float(false_alarm), 6))
                 if best is None or rank > best[0]:
                     best = rank, (float(no_at), float(yes_at), float(limit))
     return LostCheck(*best[1])
 
 
-def _numbers(seen, height, position_en) -> dict[str, float]:
+def believed_signals(seen, height, position_en) -> dict[str, float]:
     """The simple signals, asked about the place we believe in instead of the best match."""
     row, col = int(np.abs(seen.north - position_en[1]).argmin()), int(np.abs(seen.east - position_en[0]).argmin())
-    here = float(seen.scores[max(row - 6, 0) : row + 7, max(col - 6, 0) : col + 7].max())
+    reach = int(3 / 0.25)  # the network may slide 3 m to the best fit, so these may too
+    here = float(seen.scores[max(row - reach, 0) : row + reach + 1, max(col - reach, 0) : col + reach + 1].max())
     away = np.hypot(seen.east[None] - position_en[0], seen.north[:, None] - position_en[1]) >= 5
     other = float(seen.scores[torch.as_tensor(away, device=seen.scores.device)].max())
     return {"match": here, "margin": here - other, "spread": -seen.spread, "height": float(height)}
+
+
+def _save(what, file: Path) -> None:
+    part = file.with_suffix(".part")
+    torch.save(what, part)
+    part.replace(file)
+
+
+def claim_cache(cache: Path, sources: list[Path]) -> None:
+    """Results from other marks or other code must never be mixed in."""
+    digest = hashlib.sha256(b"".join(Path(f).read_bytes() for f in sources)).hexdigest()
+    stamp = Path(cache) / "made-from.txt"
+    if stamp.exists() and stamp.read_text() != digest:
+        raise SystemExit(f"{cache} was made from other marks or other code. Move it away first.")
+    Path(cache).mkdir(exist_ok=True)
+    stamp.write_text(digest)
+
+
+def check_gap(gap: float, remarked: bool) -> None:
+    if not np.isfinite(gap):
+        raise SystemExit("no photo was marked twice, so the marks can't be checked")
+    if gap > GOOD_GAP_M and not remarked:
+        raise SystemExit(f"repeats differ by {gap:.1f} m. Improve the tool and mark again once, then use --remarked")
 
 
 def _never() -> LostCheck:
@@ -124,7 +163,7 @@ def stage_pairs(number: int, data: Path, cache: Path) -> None:
     flight, t, _ = _setup(number, data)
     real = make_pairs(flight, t)
     extra = map_pairs(flight, len(real.y))
-    torch.save({k: [getattr(p, k).cpu() for p in (real, extra)] for k in ("x", "y", "flight", "distance")}, file)
+    _save({k: [getattr(p, k).cpu() for p in (real, extra)] for k in ("x", "y", "flight", "distance")}, file)
 
 
 def _load_pairs(number: int, cache: Path) -> tuple[Pairs, Pairs]:
@@ -140,7 +179,7 @@ def stage_train(cache: Path) -> None:
     both = [_load_pairs(f, cache) for f in OPEN]
     real, extra = join([b[0] for b in both]), join([b[1] for b in both])
     for f in todo:
-        torch.save(train(real, held_out=f, extra=extra).state_dict(), cache / f"net-{f}.pt")
+        _save(train(real, held_out=f, extra=extra).state_dict(), cache / f"net-{f}.pt")
 
 
 def _net(number: int, cache: Path) -> MatchNet:
@@ -149,15 +188,34 @@ def _net(number: int, cache: Path) -> MatchNet:
     return net.eval()
 
 
-def _run_pushes(flight, judges, check, snapshots, photos) -> list:
-    out = []
+def run_pushes(flight, decide, snapshots, photos):
+    """Yields each push's first photo, its rows, and its check. One at a time, so notes can't get mixed up."""
     for at, de, dn in push_plan(flight.height, flight.number):
-        belief, state = snapshots[at]
-        belief = belief.copy()
-        belief.push(de, dn)
-        state = LostCheck(check.no_at, check.yes_at, check.max_spread) if state is None else state
-        out.append((at, run_flight(flight, judges, state, first=at, last=at + photos, belief=belief)))
-    return out
+        state = snapshots[at].copy()
+        state.belief.push(de, dn)
+        yield at, run_flight(flight, decide, first=at, last=at + photos, state=state), state.check
+
+
+def trace_flight(flight, ask, t) -> tuple[dict, list[dict]]:
+    """Fly once, and once per push, with a check that never speaks. Write down everything a check could use."""
+    notes = {}
+
+    def listen(f, i, position, seen):
+        notes[i] = {"network": ask(f, i, position), **believed_signals(seen, f.height[i], position)}
+        return 0.5
+
+    def collect(rows, start=0):
+        rows = [r for r in rows if r.p is not None]
+        table = {v: [notes[r.photo][v] for r in rows] for v in VERSIONS}
+        numbers = {"spread_m": [r.spread for r in rows], "weight": [r.weight for r in rows], "err": _error(rows, t).tolist()}
+        return {**table, **numbers, "start": start}
+
+    snapshots = {at: None for at, _, _ in push_plan(flight.height, flight.number)}
+    rows = run_flight(flight, listen, _never(), snapshots=snapshots)
+    base, pushed = collect(rows), []
+    for at, after, _ in run_pushes(flight, listen, snapshots, NOTICE_WITHIN):
+        pushed.append(collect(after, start=sum(r.p is not None for r in rows[:at])))
+    return base, pushed
 
 
 def stage_trace(number: int, data: Path, cache: Path) -> None:
@@ -166,20 +224,7 @@ def stage_trace(number: int, data: Path, cache: Path) -> None:
     if file.exists():
         return
     flight, t, _ = _setup(number, data)
-    ask, notes = judge(_net(number, cache)), {}
-
-    def listen(f, i, position, seen):
-        notes[i] = {"network": ask(f, i, position), **_numbers(seen, f.height[i], position)}
-        return 0.5
-
-    def collect(rows):
-        rows = [r for r in rows if r.p is not None]
-        table = {v: [notes[r.photo][v] for r in rows] for v in VERSIONS}
-        return {**table, "spread_m": [r.spread for r in rows], "weight": [r.weight for r in rows], "err": _error(rows, t).tolist()}
-
-    snapshots = {at: None for at, _, _ in push_plan(flight.height, number)}
-    base = collect(run_flight(flight, listen, _never(), snapshots=snapshots))
-    pushed = [collect(rows) for _, rows in _run_pushes(flight, listen, _never(), snapshots, NOTICE_WITHIN)]
+    base, pushed = trace_flight(flight, judge(_net(number, cache)), t)
 
     best = []  # each photo's own best match, for the network's AUC
     spread = {r: s for r, s in zip([i for i in range(len(flight.photos)) if flight.height[i] >= LOWEST_M], base["spread_m"])}
@@ -193,18 +238,18 @@ def stage_trace(number: int, data: Path, cache: Path) -> None:
         row["err"] = float(np.hypot(place[0] - t[0][i], place[1] - t[1][i]))
         row["photo"] = i
         best.append(row)
-    torch.save({"base": base, "pushed": pushed, "best": best, "truth": t[2]}, file)
+    _save({"base": base, "pushed": pushed, "best": best, "truth": t[2]}, file)
 
 
-def _trace(d: dict, version: str, scale) -> Trace:
-    return Trace(np.array([scale(v) for v in d[version]]), np.array(d["spread_m"]), np.array(d["weight"]), np.array(d["err"]))
+def as_trace(d: dict, version: str, scale) -> Trace:
+    return Trace(np.array([scale(v) for v in d[version]]), np.array(d["spread_m"]), np.array(d["weight"]), np.array(d["err"]), d["start"])
 
 
 def thresholds_for(number: int, version: str, traces: dict, lost_m: float):
     """The check for one version on one flight, chosen on the other ten. Also returns the signal's 0 to 1 scale."""
     others = sorted(flights_used_for_thresholds(number))
     scale = float if version == "network" else ranker(np.concatenate([traces[f]["base"][version] for f in others]))
-    training = [(_trace(traces[f]["base"], version, scale), [_trace(d, version, scale) for d in traces[f]["pushed"]]) for f in others]
+    training = [(as_trace(traces[f]["base"], version, scale), [as_trace(d, version, scale) for d in traces[f]["pushed"]]) for f in others]
     return choose_thresholds(training, lost_m), scale
 
 
@@ -222,11 +267,11 @@ def stage_score(number: int, data: Path, cache: Path, near_m: float, lost_m: flo
         if version == "network":
             decide = ask
         else:
-            decide = lambda f, i, position, seen, v=version, s=scale: s(_numbers(seen, f.height[i], position)[v])
+            decide = lambda f, i, position, seen, v=version, s=scale: s(believed_signals(seen, f.height[i], position)[v])
         snapshots = {at: None for at, _, _ in push_plan(flight.height, number)}
         rows = run_flight(flight, decide, check, snapshots=snapshots)
         err = _error(rows, t)
-        pushes = _run_pushes(flight, decide, check, snapshots, RECOVER_IN if version == "network" else NOTICE_WITHIN)
+        pushes = [(at, after) for at, after, _ in run_pushes(flight, decide, snapshots, RECOVER_IN if version == "network" else NOTICE_WITHIN)]
         flown = [k for k, r in enumerate(rows) if r.p is not None]
         out[version] = {
             **check_metrics(rows, err, lost_m),
@@ -274,8 +319,9 @@ def summarize(traces: dict, scored: dict, near_m: float, lost_m: float, gap: flo
     out = [f"# Can anything tell when it's lost? Round {round_no}", ""]
     out += [f"- **Network beats the simple signals:** {'pass' if final['network'] else 'FAIL'}",
             f"- **Whole check:** {'pass' if final['check'] else 'FAIL'}",
-            f"- **May the project continue?** {'yes, with: ' + ', '.join(final['versions_that_may_continue']) if final['may_continue'] else 'NO'}", ""]
+            f"- **May the project continue?** {'yes, with: ' + ', '.join(final['versions_that_may_continue']) if final['may_continue'] else 'not on this round' if round_no == 1 else 'NO'}", ""]
     out += [f"Hand marks repeat to within {gap:.1f} m (median). Near means {near_m:.1f} m, lost means {lost_m:.1f} m.", ""]
+    out += ["Every network and threshold is scored on a flight it never saw. The filter's own settings are different: they were chosen once, on all of these flights, against NASA's path.", ""]
     out += ["## Is a photo's best match right? (AUC, 0.5 is a coin flip)", "", "| | " + " | ".join(f"Flight {f}" for f in informative) + " | Average | 95% range |", "|---" * (len(informative) + 3) + "|"]
     for v in VERSIONS:
         out.append(f"| {v} | " + " | ".join(f"{table[v][f]:.2f}" for f in informative) + f" | **{mean[v]:.2f}** | {ranges[v][0]:.2f} to {ranges[v][1]:.2f} |")
@@ -304,14 +350,18 @@ def _spread_out(work, items) -> None:
 def main(argv=None) -> None:
     ask = argparse.ArgumentParser()
     ask.add_argument("--round", type=int, choices=(1, 2), required=True)
+    ask.add_argument("--remarked", action="store_true", help="the photos were marked again after rough repeats")
     ask.add_argument("--data", type=Path, default=DATA)
     a = ask.parse_args(argv)
     key_file = a.data / "key-open.json"
     marks = load_marks(a.data / "marks-open.json", json.loads(key_file.read_text()) if key_file.exists() else {})
     gap = repeat_gap(marks)
+    check_gap(gap, a.remarked)
     near_m, lost_m = lines(gap)
-    cache = a.data / f"round{a.round}"
-    cache.mkdir(exist_ok=True)
+    result, cache = RESULTS / f"step2-round{a.round}.md", a.data / f"round{a.round}"
+    if result.exists():
+        raise SystemExit(f"{result} already exists. A round is scored once.")
+    claim_cache(cache, [a.data / "marks-open.json", key_file, *sorted(Path(__file__).parent.glob("*.py"))])
     start = time.time()
     say = lambda what: print(f"{time.time() - start:5.0f} s  {what}", flush=True)
     _spread_out(partial(stage_pairs, data=a.data, cache=cache), OPEN)
@@ -326,7 +376,7 @@ def main(argv=None) -> None:
     scored = {f: json.loads((cache / f"score-{f}.json").read_text()) for f in OPEN}
     text, numbers = summarize(traces, scored, near_m, lost_m, gap, a.round)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / f"step2-round{a.round}.md").write_text(text + "\n", encoding="utf8")
+    result.write_text(text + "\n", encoding="utf8")
     (cache / "numbers.json").write_text(json.dumps(numbers, indent=1))
     print(text)
 

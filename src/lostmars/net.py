@@ -14,6 +14,7 @@ from .score import auc
 SIDE = 64  # pixels of 0.5 m, so 32 m
 RIGHT_M, WRONG_M = 5.0, 10.0
 APART_M = 5.0
+SLIDE_M = 4.5  # patches() may slide 3 m each way, 4.2 m corner to corner
 HARD, WINDOW_M, LOWEST_M = 5, 60.0, 4.0
 
 
@@ -82,8 +83,8 @@ def make_pairs(flight, truth_en, every: int = 1, seed: int = 0) -> Pairs:
             around = s[max(row - 1, 0) : row + 2, max(col - 1, 0) : col + 2]
             if float(s[row, col]) >= float(around.max()):  # a real peak, not the side of a hill outside
                 spots.append((1.0, row, col))
-        spots += [(0.0, r, c) for r, c in _peaks(s, far <= WRONG_M + 3, HARD, int(APART_M / flight.sy))]
-        free = torch.nonzero(far > WRONG_M + 3)
+        spots += [(0.0, r, c) for r, c in _peaks(s, far <= WRONG_M + SLIDE_M, HARD, int(APART_M / flight.sy))]
+        free = torch.nonzero(far > WRONG_M + SLIDE_M)
         spots.append((0.0, *(int(v) for v in free[rng.integers(len(free))])))
         for label, row, col in spots:
             x.append(patches(flight, i, (east[col], north[row])))
@@ -115,7 +116,7 @@ def map_pairs(flight, n: int, seed: int = 0) -> Pairs:
         if not same:
             while True:
                 c, d = spot()
-                if np.hypot((c - a) * flight.sx, (d - b) * flight.sy) > WRONG_M + 3:
+                if np.hypot((c - a) * flight.sx, (d - b) * flight.sy) > WRONG_M + SLIDE_M:
                     break
             a, b = c, d
         x.append(_stack(highpass(fake, mask), mask, _piece(hp, a - 72, b - 72, a + 72, b + 72)))

@@ -111,24 +111,38 @@ class Row:
     weight: float
 
 
-def run_flight(flight, judge, check, first: int = 0, last: int | None = None, belief: GridFilter | None = None,
+@dataclass
+class State:
+    """Everything the program remembers between two photos."""
+
+    belief: GridFilter
+    check: object
+    before: np.ndarray | None = None  # where the log was at the last photo used
+    lost: bool = False
+
+    def copy(self) -> "State":
+        return State(self.belief.copy(), copy.copy(self.check), self.before, self.lost)
+
+
+def run_flight(flight, judge, check=None, first: int = 0, last: int | None = None, state: State | None = None,
                snapshots: dict | None = None) -> list[Row]:
     """Fly through the photos in order, using only what a real helicopter would know.
 
     judge(flight, photo, (e, n), seen) gives the chance that the photo was taken at that place.
-    snapshots: {photo: None} gets filled with (belief, check) as they were just before that photo.
+    state: carry on from here instead of starting fresh. It is changed along the way.
+    snapshots: {photo: None} gets filled with a copy of the state just before that photo.
     """
-    belief = belief or GridFilter()
-    rows, lost, before = [], False, None
+    state = state or State(GridFilter(), check)
+    belief, check, rows = state.belief, state.check, []
     for i in range(first, len(flight.photos) if last is None else min(last, len(flight.photos))):
         if snapshots is not None and i in snapshots:
-            snapshots[i] = (belief.copy(), copy.copy(check))
+            snapshots[i] = state.copy()
         log = np.array([flight.log_e[i], flight.log_n[i]])
         belief.move()
-        p, weight, half = None, 0.0, WIDE_M if lost else SEARCH_M
+        p, weight, half = None, 0.0, WIDE_M if state.lost else SEARCH_M
         if flight.height[i] >= LOWEST_M:
-            weight = 1.0 if before is None else new_ground(float(np.hypot(*(log - before))), FOOTPRINT * flight.height[i])
-            before = log
+            weight = 1.0 if state.before is None else new_ground(float(np.hypot(*(log - state.before))), FOOTPRINT * flight.height[i])
+            state.before = log
             center = log + belief.mean()
             s = match_photo(flight, i, center, half)
             east, north = places(flight, center, s.shape[0])
@@ -139,8 +153,8 @@ def run_flight(flight, judge, check, first: int = 0, last: int | None = None, be
         answer = check.update(p, spread, weight)
         here = log + belief.mean()
         rows.append(Row(i, float(here[0]), float(here[1]), spread, p, answer, half, weight))
-        if answer == "YES" and not lost:
+        if answer == "YES" and not state.lost:
             belief.widen(WIDE_M)
         if answer != "NOT SURE":
-            lost = answer == "YES"
+            state.lost = answer == "YES"
     return rows
