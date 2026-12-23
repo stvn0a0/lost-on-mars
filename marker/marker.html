@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lost on Mars: marking</title>
+<style>
+  :root { color-scheme: dark; --bg: #14110f; --panel: #211c19; --line: #3a322d; --text: #f1e9e2; --dim: #b3a599; --go: #e2703a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 290px; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+  canvas { width: 100%; height: 100vh; display: block; touch-action: none; cursor: grab; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+  h1 { font-size: 17px; margin: 0; }
+  p { margin: 0; color: var(--dim); }
+  #count { font-size: 26px; font-weight: 650; }
+  button { font: inherit; color: var(--text); background: #2d2622; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+  #save { background: var(--go); border-color: var(--go); color: #1a0f09; font-weight: 650; }
+  .row { display: flex; gap: 8px; } .row button { flex: 1; }
+  label { color: var(--dim); display: grid; gap: 4px; } input { width: 100%; accent-color: var(--go); }
+  #note { color: #ffcf9e; } #note:empty { display: none; }
+  kbd { background: #2d2622; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--text); }
+</style>
+<canvas id="c" aria-label="Map with the photo on top"></canvas>
+<aside>
+  <h1>Where does the photo fit?</h1>
+  <div id="count"></div>
+  <p>Drag the sharp photo until its rocks and ripples sit on the same ones in the map. It starts up to 30 m off. Small turns are fine.</p>
+  <label>Photo strength <input id="fade" type="range" min="0" max="100" value="65"></label>
+  <div class="row"><button id="blink">Blink (B)</button></div>
+  <div class="row"><button id="left">Turn left (Q)</button><button id="right">Turn right (E)</button></div>
+  <div class="row"><button id="minus">Zoom out</button><button id="plus">Zoom in</button></div>
+  <button id="save">Save (Enter)</button>
+  <button id="cant">Can't tell</button>
+  <div class="row"><button id="back">Back</button><button id="export">Export</button></div>
+  <p id="note" role="status"></p>
+  <p>Arrow keys move the photo a little. Drag the map to look around. Scroll to zoom. Every mark is kept in this browser, so you can close the page and come back.</p>
+</aside>
+<script id="items" type="application/json">/*ITEMS*/</script>
+<script>
+/*MARKER_JS*/
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const items = JSON.parse($('items').textContent), KEY = 'lost-on-mars-/*BATCH*/';
+let marks = {};
+try { marks = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { marks = {}; }
+const canvas = $('c'), g = canvas.getContext('2d');
+let at = 0, drag, yaw, view, zoom, photo, ground, opened, blinkOff = false;
+
+const load = src => new Promise(done => { const i = new Image(); i.onload = () => done(i); i.src = src; });
+
+async function show(index) {
+  at = index;
+  const item = items[at], old = marks[item.id];
+  [ground, photo] = await Promise.all([load(item.map_png), load(item.photo_png)]);
+  drag = old && old.status === 'ok' ? { x: (old.e - item.e0) / item.sx, y: (item.n0 - old.n) / item.sy } : { x: 0, y: 0 };
+  yaw = old ? old.yaw : 0;
+  view = { x: 0, y: 0 };
+  zoom = Math.min(canvas.clientWidth, canvas.clientHeight) / 340;  // about 40 m each way, so the true spot is always in view
+  opened = Date.now();
+  draw();
+}
+
+function draw() {
+  const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  g.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * w / 2, dpr * h / 2);
+  g.translate(-view.x, -view.y);
+  g.drawImage(ground, -ground.width / 2, -ground.height / 2);
+  if (!blinkOff) {
+    g.save();
+    g.translate(drag.x, drag.y); g.rotate(yaw * Math.PI / 180);
+    g.globalAlpha = $('fade').value / 100;
+    g.drawImage(photo, -72, -72, 144, 144);
+    g.restore();
+  }
+  const done = Object.keys(marks).length;
+  $('count').textContent = `${at + 1} of ${items.length}`;
+  if (tooSlow(marks) && done < 15) $('note').textContent = 'Pause here and tell the chat: marking is slower than planned.';
+  else if (done === items.length) $('note').textContent = 'All done. Press Export and put the file in the "Lost on Mars" folder on your iCloud Desktop.';
+  else $('note').textContent = '';
+}
+
+function keep(status) {
+  const item = items[at], spot = toMeters(item, drag), before = marks[item.id];
+  const seconds = Math.min(900, (Date.now() - opened) / 1000) + (before ? before.seconds : 0);
+  marks[item.id] = { e: status === 'ok' ? spot.e : null, n: status === 'ok' ? spot.n : null, yaw, status, seconds: Math.round(seconds) };
+  localStorage.setItem(KEY, JSON.stringify(marks));
+  const next = nextOpen(items, marks);
+  show(next < 0 ? at : next);
+}
+
+function save() {
+  const text = new Blob([exportText(items, marks)], { type: 'application/json' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(text); a.download = 'marks-/*BATCH*/.json'; a.click();
+}
+
+const turn = d => { yaw = Math.max(-20, Math.min(20, yaw + d)); draw(); };
+const scale = (k, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) => {
+  const dx = x - canvas.clientWidth / 2, dy = y - canvas.clientHeight / 2, z = Math.max(.6, Math.min(12, zoom * k));
+  view.x += dx / zoom - dx / z; view.y += dy / zoom - dy / z; zoom = z; draw();
+};
+let held = null;
+canvas.onpointerdown = ev => {
+  const x = (ev.offsetX - canvas.clientWidth / 2) / zoom + view.x - drag.x, y = (ev.offsetY - canvas.clientHeight / 2) / zoom + view.y - drag.y;
+  held = { on: Math.hypot(x, y) < 72 ? 'photo' : 'map', x: ev.clientX, y: ev.clientY };
+  canvas.setPointerCapture(ev.pointerId);
+};
+canvas.onpointermove = ev => {
+  if (!held) return;
+  const dx = (ev.clientX - held.x) / zoom, dy = (ev.clientY - held.y) / zoom;
+  if (held.on === 'photo') { drag.x += dx; drag.y += dy; } else { view.x -= dx; view.y -= dy; }
+  held.x = ev.clientX; held.y = ev.clientY; draw();
+};
+canvas.onpointerup = canvas.onpointercancel = () => { held = null; };
+canvas.addEventListener('wheel', ev => { ev.preventDefault(); scale(Math.exp(-ev.deltaY * .0015), ev.offsetX, ev.offsetY); }, { passive: false });
+const blink = on => { blinkOff = on; draw(); };
+$('blink').onpointerdown = () => blink(true);
+$('blink').onpointerup = $('blink').onpointerleave = () => blink(false);
+$('left').onclick = () => turn(-1); $('right').onclick = () => turn(1);
+$('plus').onclick = () => scale(1.3); $('minus').onclick = () => scale(1 / 1.3);
+$('fade').oninput = draw; $('save').onclick = () => keep('ok'); $('cant').onclick = () => keep('cant_tell');
+$('back').onclick = () => { if (at > 0) show(at - 1); };
+$('export').onclick = save;
+addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'INPUT' && ev.key.startsWith('Arrow')) return;
+  const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+  if (nudge) { drag.x += nudge[0]; drag.y += nudge[1]; draw(); ev.preventDefault(); }
+  else if (ev.key === 'q') turn(-1); else if (ev.key === 'e') turn(1);
+  else if (ev.key === 'b' && !blinkOff) blink(true);
+  else if (ev.key === 'Enter' && ev.target.tagName !== 'BUTTON') keep('ok');
+});
+addEventListener('keyup', ev => { if (ev.key === 'b') blink(false); });
+addEventListener('resize', draw);
+const first = nextOpen(items, marks);
+show(first < 0 ? items.length - 1 : first);
+</script>
+</html>
