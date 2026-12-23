@@ -1,6 +1,6 @@
 """Look for marks that were probably slips: saved twice by accident, or never moved.
 
-python marker/check.py data/marks-open.json
+python marker/check.py data/marks-open-2.json
 """
 import json
 import re
@@ -34,6 +34,6 @@ def page_items(html: str) -> list[dict]:
 
 
 if __name__ == "__main__":
-    page = Path(__file__).resolve().parent / "out" / "mark-open.html"
+    page = Path(__file__).resolve().parent / "out" / Path(sys.argv[1]).name.replace("marks-", "mark-").replace(".json", ".html")
     bad = doubtful(page_items(page.read_text(encoding="utf8")), json.loads(Path(sys.argv[1]).read_text(encoding="utf8")))
     print("\n".join(f"photo {k}: {v}" for k, v in bad.items()) or "no doubtful marks")

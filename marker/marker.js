@@ -6,6 +6,12 @@ function toMeters(item, drag) {
   return { e: item.e0 + drag.x * item.sx, n: item.n0 - drag.y * item.sy };
 }
 
+/** Where the strip's center must go so that a landmark at `inStrip` (from its center) lies on `onMap`. */
+function snap(onMap, inStrip, yaw) {
+  const a = yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: onMap.x - (c * inStrip.x - s * inStrip.y), y: onMap.y - (s * inStrip.x + c * inStrip.y) };
+}
+
 function nextOpen(items, marks) {
   return items.findIndex(item => !(item.id in marks));
 }
@@ -19,4 +25,4 @@ function exportText(items, marks) {
   return JSON.stringify(items.filter(i => i.id in marks).map(i => ({ id: i.id, ...marks[i.id] })), null, 1);
 }
 
-if (typeof module !== 'undefined') module.exports = { toMeters, nextOpen, tooSlow, exportText };
+if (typeof module !== 'undefined') module.exports = { toMeters, nextOpen, tooSlow, exportText, snap };

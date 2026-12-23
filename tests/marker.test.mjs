@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import marker from '../marker/marker.js';
 
-const { toMeters, nextOpen, tooSlow, exportText } = marker;
+const { toMeters, nextOpen, tooSlow, exportText, snap } = marker;
 
 test('no drag gives the shown starting point', () =>
   assert.deepEqual(toMeters({ e0: 12, n0: -7, sx: 0.237, sy: 0.25 }, { x: 0, y: 0 }), { e: 12, n: -7 }));
@@ -30,4 +30,13 @@ test('export keeps photo order and only finished marks', () => {
     a: { e: null, n: null, yaw: 0, status: 'cant_tell', seconds: 9 },
   }));
   assert.deepEqual(out.map(m => [m.id, m.status]), [['a', 'cant_tell'], ['c', 'ok']]);
+});
+
+test('two clicks put the same landmark on top of itself', () => {
+  assert.deepEqual(snap({ x: 100, y: 40 }, { x: 30, y: -10 }, 0), { x: 70, y: 50 });
+});
+
+test('two clicks also work when the strip is turned', () => {
+  const d = snap({ x: 0, y: 0 }, { x: 10, y: 0 }, 90);  // turned clockwise, a point to the right ends up below
+  assert.ok(Math.abs(d.x) < 1e-9 && Math.abs(d.y + 10) < 1e-9);
 });

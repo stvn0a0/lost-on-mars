@@ -15,3 +15,5 @@
 - Pushes: 20 per flight, 100 m, moments and directions from random seed 7.
 
 **Rounds:** at most two. This is round 1.
+
+**Marks, changed before any score:** the first try showed single photos. 37 of 50 couldn't be placed, and only one repeat could be compared (2.7 m apart), so those marks aren't used. In the second try each photo is joined with its neighbors into a strip up to about 28 m either way. The logged motion places the neighbors, never the map. A dashed circle shows where the middle can be: 30 m of random shift plus 15 m for errors in NASA's path. The photos are the same 40, with 10 hidden repeats.

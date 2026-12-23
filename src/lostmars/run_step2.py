@@ -33,6 +33,7 @@ SIGNALS = ("match", "margin", "spread", "height")
 VERSIONS = ("network", *SIGNALS)
 AT_ONCE = 3  # processes sharing the graphics card
 RESULTS = Path(__file__).resolve().parents[2] / "docs" / "results"
+MARKS, KEY = "marks-open-2.json", "key-open-2.json"  # the second try, with joined strips
 
 
 @dataclass
@@ -151,7 +152,7 @@ def _error(rows, t) -> np.ndarray:
 
 def _setup(number: int, data: Path):
     """A flight and its truth. Marks are needed; there is no way around them."""
-    marks = load_marks(data / "marks-open.json", json.loads((data / "key-open.json").read_text()))
+    marks = load_marks(data / MARKS, json.loads((data / KEY).read_text()))
     flight = load_flight(number, data)
     return flight, truth(flight, marks), marks
 
@@ -353,15 +354,15 @@ def main(argv=None) -> None:
     ask.add_argument("--remarked", action="store_true", help="the photos were marked again after rough repeats")
     ask.add_argument("--data", type=Path, default=DATA)
     a = ask.parse_args(argv)
-    key_file = a.data / "key-open.json"
-    marks = load_marks(a.data / "marks-open.json", json.loads(key_file.read_text()) if key_file.exists() else {})
+    key_file = a.data / KEY
+    marks = load_marks(a.data / MARKS, json.loads(key_file.read_text()) if key_file.exists() else {})
     gap = repeat_gap(marks)
     check_gap(gap, a.remarked)
     near_m, lost_m = lines(gap)
     result, cache = RESULTS / f"step2-round{a.round}.md", a.data / f"round{a.round}"
     if result.exists():
         raise SystemExit(f"{result} already exists. A round is scored once.")
-    claim_cache(cache, [a.data / "marks-open.json", key_file, *sorted(Path(__file__).parent.glob("*.py"))])
+    claim_cache(cache, [a.data / MARKS, key_file, *sorted(Path(__file__).parent.glob("*.py"))])
     start = time.time()
     say = lambda what: print(f"{time.time() - start:5.0f} s  {what}", flush=True)
     _spread_out(partial(stage_pairs, data=a.data, cache=cache), OPEN)
