@@ -87,3 +87,12 @@ def test_near_the_ground_is_not_sure():
     f, rows = flown(27)
     low = [r for r in rows if f.height[r.photo] < 4]
     assert low and all(r.answer == "NOT SURE" and r.p is None for r in low)
+
+
+@needs_data
+def test_full_votes_make_the_filter_surer():
+    flight = load_flight(27, DATA)
+    run = lambda **how: run_flight(flight, lambda *a: 0.5, LostCheck(2, -1, 0), last=25, **how)
+    careful, bold = run(), run(full_votes=True)
+    assert bold[-1].spread < careful[-1].spread
+    assert [r.weight for r in bold] == [r.weight for r in careful]  # the check still weighs new ground
