@@ -1,5 +1,5 @@
 // node build.mjs            the whole site in dist/
-// node build.mjs preview    one HTML file with two flights inside, to look at from a folder
+// node build.mjs preview    one HTML file with three flights inside, to look at from a folder
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { finalTableHtml, readFinal, readResults, tableHtml } from './results.mjs
 
 const web = fileURLToPath(new URL('.', import.meta.url)), dist = web + 'dist/', packed = web + '../data/packed/';
 const preview = process.argv[2] === 'preview';
-const flights = preview ? [27, 26] : readdirSync(packed).filter(f => existsSync(`${packed}${f}/expected.json`)).map(Number).sort((a, b) => a - b);
+const flights = preview ? [27, 11, 21] : readdirSync(packed).filter(f => existsSync(`${packed}${f}/expected.json`)).map(Number).sort((a, b) => a - b);
 const ANSWERS = ['NOT SURE', 'NO', 'YES'];
 
 const { flights: rows, words: first } = readResults(web + '../docs/results/step2-round1.md'), last = readFinal(web + '../docs/results/final.md');

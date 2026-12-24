@@ -59,3 +59,19 @@ How far off at the last marked photo:
 95% ranges for all flights: noticed too few to say, back 17 to 54%.
 
 Run on 2026-12-23 17:55:26 with code 37c0c1b48e5b. Fingerprint of the marks: 0e099c06e2d79e9c.
+
+## The version in the browser
+
+It ran on the same flights afterward, pushes included: 3700 photos above 4 m. Its place is within one map pixel on 100.00% of them, and its answer is the same on 100.00%.
+
+## What this means
+
+Written after the run. It changes nothing above.
+
+- **Two flights are rescued, two aren't.** Flights 11 and 15 end 1.1 and 3.3 m off instead of 21.3 and 25.5 m. Flights 21 and 28 get lost partway and end worse than the log alone.
+- **On those two it knew.** From the moment it got lost for good, it said YES at every marked photo.
+- **The three wrong NOs aren't all near misses.** They were 41 m (flight 11), 24 m (flight 15) and 12 m (flight 21) off.
+- **The network makes the check useful, not safer.** With the plain match score it was never wrong when it said NO, but it said NO on only 9 of 34 fine photos.
+- **Weighing new ground didn't clearly help:** 33 of 54 photos within 5 m with it, 31 without.
+- **Recovery is worse than on the open flights:** back after 36% of pushes, against 50% there.
+- These four flights are used up. Any later improvement needs flights nobody has looked at.

@@ -58,6 +58,7 @@ article section { padding-top: 4.5rem; }
 article h2 { font-size: 2rem; letter-spacing: -.015em; margin-bottom: .9rem; }
 article p, article ul { max-width: 42rem; }
 article p + p, article ul + p, .steps + p, .scroll + p { margin-top: .9rem; }
+article .scroll + ul { margin-top: 1.4rem; }
 article ul { padding-left: 1.15rem; margin-top: .8rem; }
 article li + li { margin-top: .55rem; }
 .scroll { overflow-x: auto; margin-top: 1.2rem; }
