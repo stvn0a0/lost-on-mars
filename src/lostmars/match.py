@@ -5,6 +5,7 @@ import torch.nn.functional as F
 from PIL import Image
 
 from .camera import DEV, flatten, tensor
+from .flights import refuse_sealed
 from .track import Flight
 
 SIZE = 144  # map pixels, about 35 m
@@ -76,6 +77,7 @@ def to_px(flight: Flight, en) -> tuple[float, float]:
 
 def prepared(flight: Flight, i: int) -> tuple[torch.Tensor, torch.Tensor]:
     """Photo i as pieces of map at the three heights: texture and mask. Kept, because pushes reuse photos."""
+    refuse_sealed(getattr(flight, "number", None))
     kept = flight.__dict__.setdefault("_prepared", {})
     if i not in kept:
         photo = load_photo(flight.photos[i])

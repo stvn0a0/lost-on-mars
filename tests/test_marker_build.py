@@ -11,6 +11,8 @@ from conftest import needs_data
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "marker"))
 import build  # noqa: E402
 
+ROOT_DATA = Path(__file__).resolve().parents[1] / "data"
+
 from lostmars.flights import MARKED  # noqa: E402
 
 
@@ -94,3 +96,20 @@ def test_starting_points_are_shifted_differently_each_time(page):
     off = [np.hypot(x["e0"] - flights[f].path_e[i], x["n0"] - flights[f].path_n[i]) for x in items for f, i in [key[x["id"]]]]
     assert max(off) <= 30.5 and np.median(off) > 10
     assert len({(x["e0"], x["n0"]) for x in items}) == 50
+
+
+@pytest.mark.skipif(not (ROOT_DATA / "11" / "map.npz").exists(), reason="needs the sealed flights")
+def test_sealed_batch(tmp_path):
+    from lostmars.fetch import DATA
+    from lostmars.flights import SEALED
+    from lostmars.track import load_flight
+
+    build.build("sealed", tmp_path)
+    key = json.loads((tmp_path / "key-sealed.json").read_text())
+    counts = {f: sum(v[0] == f for v in key.values()) for f in SEALED}
+    assert set(counts.values()) == {15} and len({tuple(v) for v in key.values()}) == 60
+    flights = {f: load_flight(f, DATA, why="mark") for f in SEALED}
+    assert all(flights[f].height[i] >= 4 for f, i in key.values())
+    html = (tmp_path / "mark-sealed.html").read_text(encoding="utf8")
+    items = json.loads(re.search(r'<script id="items" type="application/json">(.*?)</script>', html, re.S)[1])
+    assert [x["id"] for x in items] == list(key) and all(set(x) == {"id", "e0", "n0", "sx", "sy", "strip_png", "map_png"} for x in items)

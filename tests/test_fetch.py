@@ -53,3 +53,24 @@ def test_backs_off_when_told_to_slow_down(monkeypatch):
     monkeypatch.setattr(fetch.urllib.request, "urlopen", urlopen)
     assert http_get("http://x", wait=waits.append) == b"ok"
     assert waits[:3] == [3, 6, 12]
+
+
+def test_a_map_can_arrive_before_the_photos(tmp_path, monkeypatch):
+    import json
+
+    import numpy as np
+
+    from lostmars import fetch
+
+    line = {"properties": {"Flight": 9}, "geometry": {"coordinates": [[77.4, 18.4], [77.401, 18.401]]}}
+    (tmp_path / "path.json").write_text(json.dumps({"features": [line]}))
+    (tmp_path / "map_header.bin").write_bytes(b"")
+
+    class SmallMap:
+        def __init__(self, header): pass
+        def pixel_of(self, lon, lat): return 2000.0, 2000.0
+        def window(self, x0, y0, x1, y1): return np.zeros((4, 4), np.uint8)
+
+    monkeypatch.setattr(fetch, "MapFile", SmallMap)
+    fetch.fetch_map(9, tmp_path)
+    assert (tmp_path / "9" / "map.npz").exists()

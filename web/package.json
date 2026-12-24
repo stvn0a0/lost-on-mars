@@ -1,0 +1,16 @@
+{
+  "name": "lost-on-mars",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "^5.3.1"
+  }
+}

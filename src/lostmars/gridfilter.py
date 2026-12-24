@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 
 from .camera import DEV
+from .flights import refuse_sealed
 from .match import _blur, match_photo, places
 
 DRIFT_M = 0.4  # how far the log may wander between two photos
@@ -125,13 +126,15 @@ class State:
 
 
 def run_flight(flight, judge, check=None, first: int = 0, last: int | None = None, state: State | None = None,
-               snapshots: dict | None = None) -> list[Row]:
+               snapshots: dict | None = None, full_votes: bool = False) -> list[Row]:
     """Fly through the photos in order, using only what a real helicopter would know.
 
     judge(flight, photo, (e, n), seen) gives the chance that the photo was taken at that place.
     state: carry on from here instead of starting fresh. It is changed along the way.
     snapshots: {photo: None} gets filled with a copy of the state just before that photo.
+    full_votes: a simpler filter to compare with, in which old ground counts as much as new.
     """
+    refuse_sealed(getattr(flight, "number", None))
     state = state or State(GridFilter(), check)
     belief, check, rows = state.belief, state.check, []
     for i in range(first, len(flight.photos) if last is None else min(last, len(flight.photos))):
@@ -147,7 +150,7 @@ def run_flight(flight, judge, check=None, first: int = 0, last: int | None = Non
             s = match_photo(flight, i, center, half)
             east, north = places(flight, center, s.shape[0])
             middle = s.shape[0] // 2
-            belief.vote(s, (east[middle] - log[0], north[middle] - log[1]), vote_weight(weight), flight.sx, flight.sy)
+            belief.vote(s, (east[middle] - log[0], north[middle] - log[1]), 1.0 if full_votes else vote_weight(weight), flight.sx, flight.sy)
             p = judge(flight, i, tuple(log + belief.mean()), Seen(s, east, north, belief.spread()))
         spread = belief.spread()
         answer = check.update(p, spread, weight)
