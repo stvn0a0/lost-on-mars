@@ -3,15 +3,16 @@
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { readResults, tableHtml } from './results.mjs';
+import { finalTableHtml, readFinal, readResults, tableHtml } from './results.mjs';
 
 const web = fileURLToPath(new URL('.', import.meta.url)), dist = web + 'dist/', packed = web + '../data/packed/';
 const preview = process.argv[2] === 'preview';
 const flights = preview ? [27, 26] : readdirSync(packed).filter(f => existsSync(`${packed}${f}/expected.json`)).map(Number).sort((a, b) => a - b);
 const ANSWERS = ['NOT SURE', 'NO', 'YES'];
 
-const { flights: rows, words } = readResults(web + '../docs/results/step2-round1.md');
-let html = readFileSync(web + 'index.html', 'utf8').replace('<!--TABLE-->', tableHtml(rows));
+const { flights: rows, words: first } = readResults(web + '../docs/results/step2-round1.md'), last = readFinal(web + '../docs/results/final.md');
+const words = { ...first, ...last.words };
+let html = readFileSync(web + 'index.html', 'utf8').replace('<!--TABLE-->', tableHtml(rows)).replace('<!--FINAL-->', finalTableHtml(last.flights));
 html = html.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in words)) throw new Error(`no number called ${k}`); return words[k]; });
 
 const bundle = async name => (await build({ entryPoints: [web + name], bundle: true, minify: true, write: false, target: 'es2022', define: { FLIGHTS: JSON.stringify(flights) } })).outputFiles[0].text;

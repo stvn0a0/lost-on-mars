@@ -12,7 +12,7 @@
 <body>
 <header>
   <h1>Lost on Mars</h1>
-  <p>NASA’s Mars helicopter had no GPS. Its photos can find it again.</p>
+  <p>NASA’s Mars helicopter had no GPS. Its photos can often find it again.</p>
 </header>
 
 <main>
@@ -56,12 +56,27 @@
     <div id="flights" role="group" aria-labelledby="pick"></div>
     <p><span id="better">One of the better flights. <a href="#all">See them all.</a></span> <span id="checked"></span></p>
   </div>
-  <p class="credit">Photos: Courtesy NASA/JPL-Caltech. Map: NASA/JPL-Caltech/University of Arizona. The matching runs in your browser, on the real photos.</p>
+  <p class="credit">Photos: Courtesy NASA/JPL-Caltech. Map: USGS, from HiRISE images (NASA/JPL/University of Arizona). The matching runs in your browser, on the real photos.</p>
 </section>
 
 <article>
+  <section id="final">
+    <h2>The final test: four flights it had never seen</h2>
+    <p>I set flights 11, 15, 21 and 28 aside at the start. I wrote the rules, locked the program, then ran it on them once. I placed {{finalPlaced}} of {{finalShown}} photos by hand to know where the helicopter really was.</p>
+    <p class="slide">Slide the table sideways to see the pushes.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Results of the final test"><!--FINAL--></div>
+    <ul>
+      <li><b>Finding the place helps, but not always.</b> With photos it’s within 5 m on {{finalNear}} of the marked photos. The log alone manages {{finalLogNear}}.</li>
+      <li><b>Two flights go wrong.</b> Flights 21 and 28 get lost partway and never recover. They end {{end21}} and {{end28}} off, worse than the log alone ({{log21}} and {{log28}}). Once lost, wrong matches pull it further away.</li>
+      <li><b>It usually knows.</b> It said “not lost” and was wrong on {{finalWrong}} photos. Pushes of 100 m noticed: {{finalNoticed}}. Pushes after which it got back within 5 m: only {{finalBack}}.</li>
+      <li><b>What the network adds.</b> A check that uses the plain match score was never wrong when it said “not lost” ({{finalMatchWrong}}). But of the photos that were fine, it only dared to say so on {{finalMatchFine}}. With the network it’s {{finalFine}}.</li>
+      <li><b>What didn’t clearly help.</b> Giving new ground more weight barely changed the result: {{finalFullNear}} within 5 m without it.</li>
+    </ul>
+    <p>Four flights are few, so these numbers could easily look different on other ones.</p>
+  </section>
+
   <section id="all">
-    <h2>Every flight, bad ones included</h2>
+    <h2>The 11 flights I built it with</h2>
     <p>“Off at the end” is the distance from the true place at the last photo above 4 m. A flight counts as lost while it’s more than 10 m off.</p>
     <p class="slide">Slide the table sideways to see the pushes.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Results for every flight"><!--TABLE--></div>
@@ -81,7 +96,7 @@
 
   <section>
     <h2>How “Am I lost?” was tested</h2>
-    <p>The pass marks were written down before any score was computed. Each flight was scored by a network that had never seen that flight.</p>
+    <p>This was the earlier test, on the 11 flights above. The pass marks were written down before any score was computed. Each flight was scored by a network that had never seen that flight.</p>
     <ul>
       <li>It says it’s fine on <b>{{fine}}</b> of the photos where it is fine.</li>
       <li>When it says it’s fine, it’s wrong <b>{{wrong}}</b> of the time. That average hides something: most flights never got lost. On the {{lostFlights}} that did, it’s about <b>{{wrongLost}}</b>.</li>
@@ -106,14 +121,14 @@
     <ul>
       <li>The ground is flat. On slopes, the flattened photo is slightly wrong.</li>
       <li>The logged height and tilt are about right. My hand marks use them too, so an error there would affect both.</li>
-      <li>The filter’s settings were chosen on these same flights. The network and its limits were not.</li>
+      <li>The filter’s settings were chosen on the 11 flights above, so their position results are a little flattering. The four final flights had no say in anything.</li>
     </ul>
   </section>
 
   <section>
     <h2>Credit</h2>
     <p>Finding this helicopter by matching its photos to an orbital map was <a href="https://orbilu.uni.lu/bitstream/10993/66967/1/ingenuity_mbl_revision_orbilu.pdf">JPL’s idea (Georgakis and others, 2025)</a>. <a href="https://huyj2001-ship-it.github.io/">OnePeak</a>, a student project by Yujie Hu, does it too and reports a smaller error on 56 flights. What I built is the matcher, filter and network behind this page, the version that runs in your browser, and the test of when to trust it.</p>
-    <p>Photos and flight logs: Courtesy NASA/JPL-Caltech. Map: HiRISE, NASA/JPL-Caltech/University of Arizona. This page isn’t made or endorsed by NASA.</p>
+    <p>Photos and flight logs: Courtesy NASA/JPL-Caltech. Map: <a href="https://doi.org/10.5066/P9QJDP48">HiRISE mosaic by the USGS Astrogeology Science Center</a>, images NASA/JPL/University of Arizona. This page isn’t made or endorsed by NASA.</p>
     <p>Wei-Han (Steven) Chen</p>
   </section>
 </article>

@@ -66,6 +66,8 @@ th { text-align: right; vertical-align: bottom; font-weight: 600; font-size: .93
 td { text-align: right; padding: .42rem 1.3rem .34rem 0; white-space: nowrap; border-top: 1px solid var(--rise); }
 th:first-child, td:first-child { text-align: left; font-weight: 750; }
 th:last-child, td:last-child { text-align: left; color: var(--haze); padding-right: 0; }
+.plain th:last-child, .plain td:last-child { text-align: right; }
+.plain td:last-child { color: inherit; }
 .bad { color: var(--log); font-weight: 700; }
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4rem; }
 .steps li { margin: 0; }
