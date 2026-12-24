@@ -8,3 +8,4 @@ node_modules/
 web/node_modules/
 web/core.wasm
 web/dist/
+.wrangler/

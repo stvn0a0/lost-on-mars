@@ -34,6 +34,7 @@ if (!preview) {
   writeFileSync(dist + 'worker.js', worker);
   cpSync(web + 'style.css', dist + 'style.css');
   cpSync(font, dist + 'overpass.woff2');
+  cpSync(web + 'node_modules/@fontsource-variable/overpass/LICENSE', dist + 'overpass-license.txt');
   cpSync(web + 'core.wasm', dist + 'core.wasm');
   cpSync(web + 'pictures', dist + 'pictures', { recursive: true });
   console.log(`site with ${flights.length} flights in dist/`);
