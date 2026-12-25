@@ -3,7 +3,7 @@ import urllib.error
 
 import pytest
 
-from lostmars import fetch
+from lostmars import fetch, flights
 from lostmars.fetch import fetch_file, fetch_flight, http_get
 from lostmars.flights import SealedFlight
 
@@ -24,7 +24,8 @@ def test_cut_off_download_leaves_nothing_behind(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_fetch_flight_refuses_sealed(tmp_path):
+def test_fetch_flight_refuses_sealed(tmp_path, monkeypatch):
+    monkeypatch.setattr(flights, "is_final", lambda: False)  # otherwise the tag "final" allows it, and this downloads the flight
     with pytest.raises(SealedFlight):
         fetch_flight(11, tmp_path)
 

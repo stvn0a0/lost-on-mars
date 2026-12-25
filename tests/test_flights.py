@@ -4,7 +4,8 @@ from lostmars import flights
 from lostmars.flights import MARKED, OPEN, SEALED, SOL, SealedFlight, refuse_sealed, require_open
 
 
-def test_sealed_flights_are_refused():
+def test_sealed_flights_are_refused(monkeypatch):
+    monkeypatch.setattr(flights, "is_final", lambda: False)
     for f in (11, 15, 21, 28):
         with pytest.raises(SealedFlight):
             require_open(f)
