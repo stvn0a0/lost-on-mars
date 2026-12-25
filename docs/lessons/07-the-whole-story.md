@@ -1,14 +1,12 @@
-# Lesson 7: the whole story, and the questions you'll get
+# Lesson 7: the whole story, and seven hard questions
 
 ## The story in a minute
 
-"NASA's Mars helicopter had no GPS. It added up its own motion, and small errors piled up to 68 m on the flights I tested. I match its photos to a map from orbit to find it again. The hard part is that sand ripples look alike, so a match can be wrong and look great. So I trained a small network that answers 'am I lost?'. I kept four flights sealed until everything was locked. On those, photos within 5 m went from 30% to 61%. Two flights still got lost, but the program mostly knew. The whole thing runs in your browser."
-
-Practice saying it without looking. Then stop talking. The next question is theirs.
+NASA's Mars helicopter had no GPS. It added up its own motion, and small errors piled up to 68 m on the flights I tested. I match its photos to a map from orbit to find it again. The hard part is that sand ripples look alike, so a match can be wrong and look great. So I trained a small network that answers 'am I lost?'. I kept four flights sealed until everything was locked. On those, photos within 5 m went from 30% to 61%. Two flights still got lost, but the program mostly knew. The whole thing runs in your browser.
 
 ## Seven questions
 
-Answer each out loud before you open it.
+Try to answer each one before you open it.
 
 **1. Your truth and your motion both come from NASA. How do you know you aren't grading the filter against its own input?**
 *Hint: what did you do by hand?*
@@ -73,15 +71,15 @@ I wanted to predict from the map alone where matching fails. On three flights it
 
 </details>
 
-## If they ask what you'd do next
+## What I'd do next
 
 Recovery. Noticing works (80 of 80 pushes), coming back doesn't (29 of 80). I'd first find out why flights 21 and 28 fail, then test one fix on flights nobody has looked at. The four sealed flights are used up.
 
 ## Remember
 
-- **Flatten, compare, combine, judge.** Everything hangs on those four words.
+- **Flatten, compare, combine, judge.** That's the whole program.
 - **30% to 61% within 5 m,** on 54 hand-marked photos from four unseen flights.
-- **Two flights ended worse than the log alone.** Say it before they find it.
+- **Two flights ended worse than the log alone.**
 - **"Not lost" was wrong 3 of 31 times.** It said so on 28 of 37 fine photos.
 - **Noticing isn't recovering:** 80 of 80, and 29 of 80.
 - **The idea is JPL's.** Mine are the matcher, the filter, the network, the browser version and the test.
