@@ -107,8 +107,8 @@ function draw() {
   const done = Object.keys(marks).length;
   $('count').textContent = `${at + 1} of ${items.length}`;
   if (picked) $('note').textContent = 'Now click the same thing on the map.';
-  else if (tooSlow(marks) && done < 15) $('note').textContent = 'Pause here and tell the chat: marking is slower than planned.';
-  else if (done === items.length) $('note').textContent = 'All done. Press Export and put the file in the "Lost on Mars" folder on your iCloud Desktop.';
+  else if (tooSlow(marks) && done < 15) $('note').textContent = 'Marking is slower than planned. Zoom out, or use Can\'t tell sooner.';
+  else if (done === items.length) $('note').textContent = 'All done. Press Export and save the file in the data folder.';
   else $('note').textContent = '';
 }
 

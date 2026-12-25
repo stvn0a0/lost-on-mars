@@ -2,7 +2,7 @@
 
 NASA's Mars helicopter Ingenuity had no GPS. It guessed its position by adding up its own motion, and the guess drifted. This project finds it again by matching its photos to a map taken from orbit, and says when the answer can't be trusted.
 
-There's a page that replays real flights with the matching running in your browser. You can push the helicopter 100 m off course and watch whether it notices.
+**[Try it: lost-on-mars.stvn0a0.dev](https://lost-on-mars.stvn0a0.dev)** replays real flights with the matching running in your browser. You can push the helicopter 100 m off course and watch whether it notices.
 
 ## The final test
 
