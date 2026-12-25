@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 static const int BATCH = 16;  // columns done together, so the processor can work on several at once
 
@@ -91,29 +92,57 @@ void Fft2::lines(float*& re, float*& im, float*& re2, float*& im2, int side_by_s
   }
 }
 
-void Fft2::pass(const float* re, const float* im, float* out_re, float* out_im, int count) {
+/** Copy b columns of an n x n picture side by side. Rows from `filled` on become zero. */
+static void gather(const float* __restrict from, float* __restrict to, int n, int b, int filled) {
+  if (b == BATCH)  // a fixed length copies much faster
+    for (int y = 0; y < filled; y++) std::memcpy(to + size_t(y) * BATCH, from + size_t(y) * n, BATCH * sizeof(float));
+  else
+    for (int y = 0; y < filled; y++) std::copy_n(from + size_t(y) * n, b, to + size_t(y) * b);
+  std::fill(to + size_t(filled) * b, to + size_t(n) * b, 0.f);
+}
+
+/** The b columns become b rows. Squares of four by four at once, so memory is read and written in long runs. */
+static void turn(const float* __restrict from, float* __restrict to, int n, int b) {
+  typedef float Four __attribute__((vector_size(16), aligned(4), may_alias));
+  int x = 0;
+  for (; x + 4 <= b; x += 4) {
+    int y = 0;
+    for (; y + 4 <= n; y += 4) {
+      Four row[4];
+      for (int k = 0; k < 4; k++) row[k] = *reinterpret_cast<const Four*>(from + size_t(y + k) * b + x);
+      Four a = __builtin_shufflevector(row[0], row[1], 0, 4, 1, 5), c = __builtin_shufflevector(row[0], row[1], 2, 6, 3, 7);
+      Four d = __builtin_shufflevector(row[2], row[3], 0, 4, 1, 5), e = __builtin_shufflevector(row[2], row[3], 2, 6, 3, 7);
+      *reinterpret_cast<Four*>(to + size_t(x) * n + y) = __builtin_shufflevector(a, d, 0, 1, 4, 5);
+      *reinterpret_cast<Four*>(to + size_t(x + 1) * n + y) = __builtin_shufflevector(a, d, 2, 3, 6, 7);
+      *reinterpret_cast<Four*>(to + size_t(x + 2) * n + y) = __builtin_shufflevector(c, e, 0, 1, 4, 5);
+      *reinterpret_cast<Four*>(to + size_t(x + 3) * n + y) = __builtin_shufflevector(c, e, 2, 3, 6, 7);
+    }
+    for (; y < n; y++)
+      for (int k = x; k < x + 4; k++) to[size_t(k) * n + y] = from[size_t(y) * b + k];
+  }
+  for (; x < b; x++)
+    for (int y = 0; y < n; y++) to[size_t(x) * n + y] = from[size_t(y) * b + x];
+}
+
+void Fft2::pass(const float* re, const float* im, float* out_re, float* out_im, int count, int filled) {
   for (int first = 0; first < count; first += BATCH) {
     int b = std::min(BATCH, count - first);
     float *r = work_[0].data(), *i = work_[1].data(), *r2 = work_[2].data(), *i2 = work_[3].data();
-    for (int y = 0; y < n_; y++)
-      for (int x = 0; x < b; x++) r[y * b + x] = re[size_t(y) * n_ + first + x], i[y * b + x] = im[size_t(y) * n_ + first + x];
+    gather(re + first, r, n_, b, filled), gather(im + first, i, n_, b, filled);
     lines(r, i, r2, i2, b);
-    for (int y = 0; y < n_; y++)
-      for (int x = 0; x < b; x++) out_re[size_t(first + x) * n_ + y] = r[y * b + x], out_im[size_t(first + x) * n_ + y] = i[y * b + x];
+    turn(r, out_re + size_t(first) * n_, n_, b), turn(i, out_im + size_t(first) * n_, n_, b);
   }
 }
 
 void Fft2::forward(Complex2& a, int filled) {
-  pass(a.re.data(), a.im.data(), other_.re.data(), other_.im.data(), filled);
-  std::fill(other_.re.begin() + size_t(filled) * n_, other_.re.end(), 0.f);
-  std::fill(other_.im.begin() + size_t(filled) * n_, other_.im.end(), 0.f);
-  pass(other_.re.data(), other_.im.data(), a.re.data(), a.im.data(), n_);
+  pass(a.re.data(), a.im.data(), other_.re.data(), other_.im.data(), filled, filled);
+  pass(other_.re.data(), other_.im.data(), a.re.data(), a.im.data(), n_, filled);
 }
 
 void Fft2::inverse(Complex2& a, int wanted) {
   // Swapping real and imaginary parts before and after turns the forward transform into the inverse.
-  pass(a.im.data(), a.re.data(), other_.im.data(), other_.re.data(), n_);
-  pass(other_.im.data(), other_.re.data(), a.im.data(), a.re.data(), wanted);
+  pass(a.im.data(), a.re.data(), other_.im.data(), other_.re.data(), n_, n_);
+  pass(other_.im.data(), other_.re.data(), a.im.data(), a.re.data(), wanted, n_);
   float scale = 1.f / (float(n_) * n_);
   for (size_t i = 0; i < size_t(wanted) * n_; i++) a.re[i] *= scale, a.im[i] *= scale;
 }

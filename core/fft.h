@@ -14,7 +14,7 @@ struct Complex2 {  // an n x n picture of complex numbers, real and imaginary pa
 class Fft2 {
  public:
   explicit Fft2(int n);
-  /** Only the first `filled` columns hold anything. */
+  /** Only the first `filled` rows and columns are read. The rest counts as zero, whatever it holds. */
   void forward(Complex2& a, int filled);
   /** Afterwards only the first `wanted` rows are right. */
   void inverse(Complex2& a, int wanted);
@@ -28,7 +28,7 @@ class Fft2 {
   std::vector<Stage> stages_;
   Complex2 other_;
   std::vector<float> work_[4];
-  /** Transform along the first index of the first `lines` columns. The result comes out transposed. */
-  void pass(const float* re, const float* im, float* out_re, float* out_im, int lines);
+  /** Transform along the first index of the first `lines` columns. The result comes out transposed. Rows from `filled` on count as zero. */
+  void pass(const float* re, const float* im, float* out_re, float* out_im, int lines, int filled);
   void lines(float*& re, float*& im, float*& re2, float*& im2, int side_by_side);
 };
