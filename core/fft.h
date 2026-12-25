@@ -9,6 +9,11 @@ struct Complex2 {  // an n x n picture of complex numbers, real and imaginary pa
   int n = 0;
   std::vector<float> re, im;
   explicit Complex2(int n = 0) : n(n), re(size_t(n) * n), im(size_t(n) * n) {}
+  /** Room for an m x m picture. What it holds is left over from before. */
+  void fit(int m) {
+    n = m;
+    if (re.size() < size_t(m) * m) re.resize(size_t(m) * m), im.resize(size_t(m) * m);
+  }
 };
 
 class Fft2 {

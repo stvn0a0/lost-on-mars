@@ -39,4 +39,5 @@ class Matcher {  // for one map
   int across_, down_, kept_ = 0, calls_ = 0;
   std::vector<Square> squares_;
   std::map<int, std::unique_ptr<Fft2>> ffts_;
+  Complex2 z_, photo_, sums_, cross_;  // kept between photos, because clearing this much memory takes time
 };
