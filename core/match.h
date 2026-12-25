@@ -21,11 +21,22 @@ struct Best {
   int height, row, col;
 };
 
-class Matcher {
+class Matcher {  // for one map
  public:
+  explicit Matcher(Bytes map);
   /** Agreement (at most 1) at every map pixel within half of (x, y): the best of the three heights. */
-  Image slide(const Prepared&, const Bytes& map, int x, int y, int half, Best* best = nullptr);
+  Image slide(const Prepared&, int x, int y, int half, Best* best = nullptr);
+  /** The same numbers as map_piece, but the last squares of map it worked out are kept. */
+  Image piece(int x0, int y0, int x1, int y1);
 
  private:
+  static const int SQUARE = 256, KEEP = 64;  // the widest search needs 49 squares; 64 of them take 16 MB
+  struct Square {
+    Image numbers;  // empty until needed
+    int used = 0;
+  };
+  Bytes map_;
+  int across_, down_, kept_ = 0, calls_ = 0;
+  std::vector<Square> squares_;
   std::map<int, std::unique_ptr<Fft2>> ffts_;
 };

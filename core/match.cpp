@@ -29,14 +29,41 @@ Image map_piece(const Bytes& map, int x0, int y0, int x1, int y1) {
   return out;
 }
 
-Image Matcher::slide(const Prepared& photo, const Bytes& map, int x, int y, int half, Best* best) {
+Matcher::Matcher(Bytes map) : map_(std::move(map)), across_((map_.w + SQUARE - 1) / SQUARE), down_((map_.h + SQUARE - 1) / SQUARE), squares_(size_t(across_) * down_) {}
+
+Image Matcher::piece(int x0, int y0, int x1, int y1) {
+  Image out(x1 - x0, y1 - y0);  // whatever hangs over the edge stays empty
+  calls_++;
+  for (int j = std::max(y0, 0) / SQUARE; j < down_ && j * SQUARE < y1; j++)
+    for (int i = std::max(x0, 0) / SQUARE; i < across_ && i * SQUARE < x1; i++) {
+      const int left = i * SQUARE, top = j * SQUARE;
+      Square& s = squares_[size_t(j) * across_ + i];
+      if (s.numbers.v.empty()) {
+        if (kept_ == KEEP) {
+          Square* oldest = nullptr;
+          for (Square& o : squares_)
+            if (!o.numbers.v.empty() && (!oldest || o.used < oldest->used)) oldest = &o;
+          oldest->numbers = {};
+        } else {
+          kept_++;
+        }
+        s.numbers = map_piece(map_, left, top, left + SQUARE, top + SQUARE);
+      }
+      s.used = calls_;
+      const int from = std::max(x0, left), to = std::min(x1, left + SQUARE);
+      for (int y = std::max(y0, top); y < std::min(y1, top + SQUARE); y++) std::copy_n(s.numbers.row(y - top) + from - left, to - from, out.row(y - y0) + from - x0);
+    }
+  return out;
+}
+
+Image Matcher::slide(const Prepared& photo, int x, int y, int half, Best* best) {
   const int r = half + SIZE / 2, side = 2 * half + 1, n = good_size(2 * r);
   auto& fft = ffts_[n];
   if (!fft) fft = std::make_unique<Fft2>(n);
   const float shrink = 1 / 32.f;  // keeps the squares about as large as the values, which loses less precision
 
   // Map and squared map travel together as the two halves of one complex picture.
-  Image region = map_piece(map, x - r, y - r, x + r, y + r);
+  Image region = piece(x - r, y - r, x + r, y + r);
   Complex2 z(n);
   for (int j = 0; j < region.h; j++)
     for (int i = 0; i < region.w; i++) {
