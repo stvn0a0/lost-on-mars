@@ -137,5 +137,5 @@ self.onmessage = ({ data: m }: MessageEvent<Ask>) => {
     else if (m.type === 'step') await step(m.run, m.photo, m.on);
     else if (m.type === 'push') flight?.core.push(m.de, m.dn);
     else flight?.core.reset();
-  });
+  }).catch(() => tell({ type: 'failed', run: m.run, why: 'device' }));  // or nothing after it would ever run
 };
