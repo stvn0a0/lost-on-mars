@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .fetch import check_complete
 from .flights import require_open
 
 SWAPPED = {12: 13, 13: 12}  # NASA's path file has these two the wrong way round
@@ -96,6 +97,7 @@ def _along(e, n):
 
 def load_flight(number: int, data: Path, why: str = "run") -> Flight:
     require_open(number, why)
+    check_complete(number, data)
     data = Path(data)
     home = data / str(number)
     labels = {f.name[:51]: f for f in (home / "labels").glob("*.xml")}

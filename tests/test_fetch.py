@@ -75,3 +75,78 @@ def test_a_map_can_arrive_before_the_photos(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "MapFile", SmallMap)
     fetch.fetch_map(9, tmp_path)
     assert (tmp_path / "9" / "map.npz").exists()
+
+
+@pytest.fixture
+def small_nasa(tmp_path, small_flight_folder, monkeypatch):
+    """A server on this computer with a made-up flight 9. Files named in `broken` can't be downloaded.
+    start(photos, labels) gives a folder to download into, with NASA's path and the map already there."""
+    import json
+    import shutil
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    broken, files = set(), {}
+
+    class Answer(BaseHTTPRequestHandler):
+        def do_GET(self):
+            name = self.path.rsplit("/", 1)[-1]
+            body = files[name] if name in files and name not in broken else None
+            self.send_response(500 if body is None else 200)
+            self.send_header("Content-Length", str(len(body or b"")))
+            self.end_headers()
+            self.wfile.write(body or b"")
+
+        def log_message(self, *a):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    at = f"http://127.0.0.1:{server.server_address[1]}/"
+    monkeypatch.setattr(fetch, "FEED", at + "feed")
+    monkeypatch.setattr(fetch, "LABELS", at + "labels/")
+    monkeypatch.setattr(fetch.http_get, "__defaults__", (lambda s: None,))  # no waiting between tries
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+
+    def start(photos, labels):
+        there, here = small_flight_folder(photos, labels), tmp_path / "here"
+        files.update({f.name: f.read_bytes() for sub in ("photos", "labels") for f in (there / "9" / sub).iterdir()})
+        images = [{"imageid": n[:-4], "image_files": {"full_res": at + n}} for n in files if n.endswith(".png")]
+        names = " ".join(n for n in files if n.endswith(".xml"))
+        files["feed"], files[""] = json.dumps({"images": images}).encode(), names.encode()
+        (here / "9").mkdir(parents=True)
+        shutil.copy(there / "path.json", here)
+        shutil.copy(there / "9" / "map.npz", here / "9")
+        return here
+
+    yield start, broken
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("kind", ["photos", "labels"])
+def test_a_failed_download_blocks_the_flight_until_a_retry_works(small_nasa, tmp_path, kind):
+    from lostmars.track import load_flight
+
+    start, broken = small_nasa
+    here = start(photos=4, labels=4)
+    lost = sorted((tmp_path / "9" / kind).iterdir())[2].name
+    broken.add(lost)
+    with pytest.raises(IOError, match=lost):
+        fetch.fetch_flight(9, here)
+    with pytest.raises(IOError, match=lost):
+        load_flight(9, here)
+    broken.clear()
+    fetch.fetch_flight(9, here)
+    flight = load_flight(9, here)
+    assert len(flight.photos) == 4 and flight.skipped == 0
+
+
+def test_a_label_nasa_does_not_list_is_not_a_failed_download(small_nasa):
+    from lostmars.track import load_flight
+
+    start, _ = small_nasa
+    here = start(photos=4, labels=3)
+    fetch.fetch_flight(9, here)
+    flight = load_flight(9, here)
+    assert len(flight.photos) == 3 and flight.skipped == 1
