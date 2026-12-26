@@ -37,6 +37,10 @@ class BrokenLog(Exception):
     """The helicopter's log can't be right for this flight."""
 
 
+class NothingToLoad(Exception):
+    """This flight has no photo with a usable label."""
+
+
 @dataclass
 class Flight:
     number: int
@@ -113,6 +117,9 @@ def load_flight(number: int, data: Path, why: str = "run") -> Flight:
         if first_heading is None:
             g = frames["HELI_G_FRAME"][1]
             first_heading = 2 * np.arctan2(g[3], g[0])
+    if not photos:
+        why_not = f"none of its {skipped} photos has a label with the helicopter's position (HELI_M_FRAME)" if skipped else f"no photos in {home / 'photos'}. Run lostmars.fetch first"
+        raise NothingToLoad(f"flight {number}: {why_not}")
     t, spots = np.array(t), np.array(spots)
     c, s = np.cos(first_heading), np.sin(first_heading)
     log_n = c * spots[:, 0] - s * spots[:, 1]
