@@ -15,7 +15,7 @@ const server = http.createServer((q, r) => {
   r.end(body);
 });
 server.listen(0, '127.0.0.1', async () => {
-  const url = `http://127.0.0.1:${server.address().port}/`, only = (process.argv[3] || 'laptop,phone,fail,calm,old,slow').split(',');
+  const url = `http://127.0.0.1:${server.address().port}/`, only = (process.argv[3] || 'laptop,phone,fail,calm,old,switch,slow').split(',');
   const browser = await chromium.launch({ executablePath: process.env.EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
   const open = async (options = {}, before) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, ...options }), p = await context.newPage(), errors = [];
@@ -74,6 +74,24 @@ server.listen(0, '127.0.0.1', async () => {
     async old() {
       const { p, errors, reach, shot, close } = await open({}, () => { delete window.OffscreenCanvas; });
       await reach(20); check(await p.isVisible('#saved') && await p.isDisabled('#push') && await p.textContent('#lost') === 'No', 'old browser: saved results, buttons off'); await shot('saved'); check(!errors.length, 'old browser: no errors', errors.join(' | ')); await close();
+    },
+    async switch() {
+      // Saved results, and one photo that isn't decoded until another flight was chosen.
+      const { p, errors, reach, close } = await open({}, () => {
+        delete window.OffscreenCanvas;
+        const real = createImageBitmap; let photos = 0;
+        window.createImageBitmap = async (...a) => {
+          const picture = await real(...a);
+          if (a[0].type === 'image/jpeg' && ++photos === 5) await new Promise(ok => { window.late = { picture, ok }; });
+          return picture;
+        };
+      });
+      await p.waitForFunction(() => window.late, null, { timeout: 60000 });
+      await p.evaluate(() => { document.querySelector('#flights button[value="26"]').click(); window.late.ok(); });
+      await reach(8);
+      check(await p.getAttribute('#flights button[value="26"]', 'aria-pressed') === 'true', 'switch: the new flight plays');
+      check(await p.evaluate(() => window.late.picture.width === 0), 'switch: the late photo is thrown away');
+      check(!errors.length, 'switch: no errors', errors.join(' | ')); await close();
     },
     async slow() {
       const { p, reach, close } = await open({}, () => { const W = Worker; window.Worker = class extends W { set onmessage(f) { super.onmessage = e => { if (e.data.type === 'step') e.data.ms = 1500; f(e); }; } }; });
