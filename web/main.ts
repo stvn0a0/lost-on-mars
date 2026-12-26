@@ -82,8 +82,9 @@ async function loadSaved(run: number) {
   } catch { if (run === player.run) fail(); }
 }
 async function playSaved(run: number, photo: number) {
-  const p = meta!.photos[photo], picture = await createImageBitmap(saved!.photos.slice(p.offset, p.offset + p.size, 'image/jpeg')).catch(() => null);
-  if (!player.answer(run, photo, savedStep(saved!.rows[photo]), 0)) return;
+  const { rows, photos } = saved!, p = meta!.photos[photo];  // another flight may be chosen while the photo is decoded
+  const picture = await createImageBitmap(photos.slice(p.offset, p.offset + p.size, 'image/jpeg')).catch(() => null);
+  if (!player.answer(run, photo, savedStep(rows[photo]), 0)) return picture?.close();
   if (picture) showPhoto(picture);
   view.show(player.rows, player.pushedAt, null);
   refresh();
