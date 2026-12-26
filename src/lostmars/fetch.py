@@ -78,17 +78,15 @@ def photo_key(name: str) -> str:
     return name[:51]
 
 
-def fetch_flight(flight: int, data: Path = DATA, why: str = "run") -> None:
-    require_open(flight, why)
-    sol, home = SOL[flight], Path(data) / str(flight)
-    for sub in ("photos", "labels"):
-        (home / sub).mkdir(parents=True, exist_ok=True)
-    index = LABELS.format(sol=sol)
-    if not (fetch_file(FEED.format(sol=sol), home / "feed.json") and fetch_file(index, home / "index.html")):
-        raise IOError(f"flight {flight}: could not get the file lists")
+class IncompleteFlight(IOError):
+    """Some of a flight's files didn't arrive. Without them the wrong photos would be scored."""
 
+
+def flight_files(flight: int, home: Path) -> list[tuple[str, Path]]:
+    """Where each photo and label comes from and goes to. A photo whose label NASA doesn't list comes alone."""
     images = json.loads((home / "feed.json").read_text(encoding="utf8"))["images"]
     photos = {i["imageid"]: i["image_files"]["full_res"] for i in images if i["imageid"].startswith("HNM")}
+    index = LABELS.format(sol=SOL[flight])
     names = re.findall(r"HNM_[0-9A-Za-z_]*ECM[0-9A-Za-z_]*\.xml", (home / "index.html").read_text(encoding="utf8"))
     labels = {}
     for name in sorted(set(names)):
@@ -99,6 +97,27 @@ def fetch_flight(flight: int, data: Path = DATA, why: str = "run") -> None:
         jobs.append((photos[key], home / "photos" / f"{key}.png"))
         if photo_key(key) in labels:
             jobs.append((index + labels[photo_key(key)], home / "labels" / labels[photo_key(key)]))
+    return jobs
+
+
+def check_complete(flight: int, data: Path = DATA) -> None:
+    """Refuses a flight whose download stopped or failed partway. A folder without NASA's lists is taken as it is."""
+    home = Path(data) / str(flight)
+    if not ((home / "feed.json").exists() and (home / "index.html").exists()):
+        return
+    missing = [file.name for _, file in flight_files(flight, home) if not file.exists()]
+    if missing:
+        more = f" and {len(missing) - 3} more" if len(missing) > 3 else ""
+        raise IncompleteFlight(f"flight {flight}: not downloaded: {', '.join(missing[:3])}{more}. Run lostmars.fetch again")
+
+
+def fetch_flight(flight: int, data: Path = DATA, why: str = "run") -> None:
+    require_open(flight, why)
+    sol, home = SOL[flight], Path(data) / str(flight)
+    for sub in ("photos", "labels"):
+        (home / sub).mkdir(parents=True, exist_ok=True)
+    if not (fetch_file(FEED.format(sol=sol), home / "feed.json") and fetch_file(LABELS.format(sol=sol), home / "index.html")):
+        raise IOError(f"flight {flight}: could not get the file lists")
 
     def polite(job):
         new = not job[1].exists()
@@ -108,9 +127,10 @@ def fetch_flight(flight: int, data: Path = DATA, why: str = "run") -> None:
         return ok
 
     with ThreadPoolExecutor(NASA_AT_ONCE) as pool:
-        ok = list(pool.map(polite, jobs))
+        ok = list(pool.map(polite, flight_files(flight, home)))
     count = lambda sub: len(list((home / sub).iterdir()))
     print(f"flight {flight}: {count('photos')} photos, {count('labels')} labels, {ok.count(False)} missing", flush=True)
+    check_complete(flight, data)
 
 
 class MapFile:
