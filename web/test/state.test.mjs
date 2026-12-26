@@ -27,6 +27,14 @@ test('a push during a photo lands after it', () => {
   p.answer(p.run, 0, row(), 5);
   assert.equal(p.push(), true); assert.deepEqual(p.pushedAt, [1, 1]);
 });
+test('no push while the last photo is worked on, because nothing comes after it', () => {
+  const p = new Player(); p.begin(2); p.ask();
+  assert.equal(p.canSteer, true); assert.equal(p.push(), true);
+  p.answer(p.run, 0, row(), 5);
+  assert.equal(p.canSteer, true);
+  p.ask();
+  assert.equal(p.canSteer, false); assert.equal(p.push(), false); assert.deepEqual(p.pushedAt, [1]);
+});
 test('a restart forgets pushes and turns photos on', () => {
   const p = new Player(); p.begin(5); p.push(); p.photosOn = false; p.begin(5);
   assert.deepEqual([p.pushedAt.length, p.photosOn, p.next], [0, true, 0]);
