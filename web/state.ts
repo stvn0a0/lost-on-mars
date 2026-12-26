@@ -43,12 +43,14 @@ export class Player {
   }
 
   get tooSlow(): boolean { return this.mode === 'live' && this.slow >= SLOW_IN_A_ROW; }
-  get canSteer(): boolean { return this.mode === 'live' && this.photos > 0 && this.next < this.photos; }
+  /** The first photo a push can still change: not the one being worked on, but the one after it. */
+  private get upcoming(): number { return this.next + (this.waiting ? 1 : 0); }
+  get canSteer(): boolean { return this.mode === 'live' && this.upcoming < this.photos; }
   get done(): boolean { return this.photos > 0 && this.next >= this.photos; }
 
   push(): boolean {
     if (!this.canSteer) return false;
-    this.pushedAt.push(this.next + (this.waiting ? 1 : 0));  // it lands after the photo being worked on
+    this.pushedAt.push(this.upcoming);
     return true;
   }
 }
