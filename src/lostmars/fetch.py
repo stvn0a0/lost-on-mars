@@ -201,11 +201,26 @@ def fetch_map(flight: int, data: Path = DATA, why: str = "run") -> None:
     print(f"flight {flight}: map {image.shape[1]} x {image.shape[0]} pixels", flush=True)
 
 
+def main(args: list[str]) -> None:
+    """One failed flight or map doesn't stop the others, but the command ends with an error."""
+    why = "mark" if "--mark" in args else "run"
+    wanted = [int(a) for a in args if a != "--mark"] or OPEN
+    failed = []
+    with ThreadPoolExecutor(1) as amazon:  # a different server, so maps come at the same time as photos
+        maps = {f: amazon.submit(fetch_map, f, why=why) for f in wanted}
+        for f in wanted:
+            try:
+                fetch_flight(f, why=why)
+            except IOError as e:
+                failed.append(str(e))
+    for f, got in maps.items():
+        try:
+            got.result()
+        except IOError as e:
+            failed.append(f"flight {f}: {e}")
+    if failed:
+        raise SystemExit("\n  ".join(["Not everything was downloaded:", *failed]))
+
+
 if __name__ == "__main__":
-    why = "mark" if "--mark" in sys.argv else "run"
-    wanted = [int(a) for a in sys.argv[1:] if a != "--mark"] or OPEN
-    maps = threading.Thread(target=lambda: [fetch_map(f, why=why) for f in wanted])  # Amazon, a different server
-    maps.start()
-    for f in wanted:
-        fetch_flight(f, why=why)
-    maps.join()
+    main(sys.argv[1:])
