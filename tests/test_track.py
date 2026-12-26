@@ -3,7 +3,7 @@ import pytest
 from conftest import needs_data
 
 from lostmars.fetch import DATA
-from lostmars.track import BrokenLog, check_log, load_flight, path_feature
+from lostmars.track import BrokenLog, NothingToLoad, check_log, load_flight, path_feature
 
 
 def test_flights_12_and_13_are_swapped_back():
@@ -26,6 +26,15 @@ def test_frozen_log_is_refused():
 def test_photo_without_label_is_skipped_and_counted(small_flight_folder):
     f = load_flight(9, small_flight_folder(photos=5, labels=4))
     assert len(f.photos) == 4 and f.skipped == 1
+
+
+@pytest.mark.parametrize("photos", [0, 3])
+def test_a_flight_with_nothing_to_load_says_what_is_missing(small_flight_folder, photos):
+    home = small_flight_folder(photos=photos, labels=1 if photos else 0)
+    for label in (home / "9" / "labels").iterdir():
+        label.write_text(label.read_text().replace("HELI_M_FRAME", "OTHER_FRAME"))
+    with pytest.raises(NothingToLoad, match="flight 9.*label" if photos else "flight 9.*no photos"):
+        load_flight(9, home)
 
 
 def test_log_and_path_are_meters_east_and_north(small_flight_folder):
