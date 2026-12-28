@@ -27,7 +27,7 @@ The fast version (`core/fft.cpp`) splits a long transform into short ones of 2, 
 
 ## How do we know the C++ is right?
 
-The Python version was already tested, so it's the answer key. Both ran on 10,651 photos. The first time, the place agreed on all of them and the answer on 99.96%. The pass line was 99%, so that looked done.
+The Python version was already tested, so it's the answer key. Both ran on 2,090 photos, many of them replayed after 100 m pushes: 10,651 steps in all. The first time, the place agreed on all of them and the answer on 99.96%. The pass line was 99%, so that looked done.
 
 It wasn't. A review found that the last 0.04% was a real bug. When two heights scored best at the same spot, the C++ wrote down the new score first and compared second, so it compared the score with itself and kept the wrong height. The network then got a slightly wrong picture. With those two lines swapped, both versions give the same place and answer on every photo.
 
