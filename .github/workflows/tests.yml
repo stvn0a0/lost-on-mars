@@ -1,0 +1,47 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # CPU-only PyTorch keeps the install small.
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev]"
+
+      # The flights (about 0.6 GB) are not downloaded here, so the tests that
+      # need them are skipped: 101 passed, 24 skipped.
+      - name: Python tests
+        run: python -m pytest -q
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Marker tests
+        run: node --test tests/marker.test.mjs
+
+      # Without the packed flights, 17 pass and 7 are skipped.
+      - name: Web tests and type check
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run check

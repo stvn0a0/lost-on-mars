@@ -69,3 +69,7 @@ node test/parity.mjs                        # C++ against Python
 Matching this helicopter's photos to an orbital map was [published by JPL in 2025](https://orbilu.uni.lu/bitstream/10993/66967/1/ingenuity_mbl_revision_orbilu.pdf) (Georgakis and others). [OnePeak](https://huyj2001-ship-it.github.io/), a student project by Yujie Hu, does it too. Both report better positions than this project, OnePeak on many more flights.
 
 Photos and flight logs: Courtesy NASA/JPL-Caltech. Map: [HiRISE mosaic by the USGS Astrogeology Science Center](https://doi.org/10.5066/P9QJDP48), images NASA/JPL/University of Arizona. This project isn't made or endorsed by NASA.
+
+## License
+
+My code is under the [MIT license](LICENSE). The photos, flight logs and map are credited above.
